@@ -1,6 +1,6 @@
 import { z } from 'zod'
 
-import { resolveColor } from '../badge/colors'
+import { resolveColor } from './colors'
 import { CARD_THEMES, DEFAULT_STATS, STAT_KEYS, STAT_LAYOUTS, type StatKey } from './stats'
 
 const color = z.string().transform((value, ctx) => {

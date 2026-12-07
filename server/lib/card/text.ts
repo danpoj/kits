@@ -1,5 +1,14 @@
+export function escapeXml(text: string) {
+  return text
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;')
+}
+
 // Verdana advance widths (units per em = 2048) for printable ASCII (0x20–0x7E).
-// SVG in <img> can't measure text, so badge width is computed from this table.
+// SVG in <img> can't measure text, so layout widths are estimated from this table.
 // prettier-ignore
 const VERDANA_WIDTHS = [
   720, 823, 940, 1716, 1303, 2215, 1499, 550, 909, 909, 1303, 1716, 745, 909, 745, 1303, // ' ' – '/'
@@ -16,7 +25,7 @@ const AVERAGE_WIDTH = 1303
 const WIDE_WIDTH = 1850
 
 // CJK, Hangul, fullwidth forms and emoji take roughly a full em.
-export function isWide(codePoint: number) {
+function isWide(codePoint: number) {
   return (
     (codePoint >= 0x1100 && codePoint <= 0x115f) ||
     (codePoint >= 0x2600 && codePoint <= 0x27bf) ||
@@ -27,12 +36,6 @@ export function isWide(codePoint: number) {
     (codePoint >= 0xff00 && codePoint <= 0xff60) ||
     (codePoint >= 0x1f300 && codePoint <= 0x1faff)
   )
-}
-
-/** True when the text has glyphs that aren't Verdana, so the measured width is only an estimate. */
-export function hasWideChars(text: string) {
-  for (const char of text) if (isWide(char.codePointAt(0)!)) return true
-  return false
 }
 
 export function measureText(text: string, fontSize = 11) {

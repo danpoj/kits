@@ -9,12 +9,6 @@ export default function Page() {
       </header>
       <ul className='flex flex-col divide-y rounded-lg border'>
         <li>
-          <Link href='/badge' className='flex flex-col gap-1 p-4 transition-colors hover:bg-muted/50'>
-            <span className='font-medium'>Badge</span>
-            <span className='text-sm text-muted-foreground'>Static badges from query parameters</span>
-          </Link>
-        </li>
-        <li>
           <Link href='/card' className='flex flex-col gap-1 p-4 transition-colors hover:bg-muted/50'>
             <span className='font-medium'>Card</span>
             <span className='text-sm text-muted-foreground'>GitHub profile stats card with a live editor</span>

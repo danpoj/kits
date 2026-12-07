@@ -1,9 +1,8 @@
-import { escapeXml } from '../badge/render'
-import { measureText } from '../badge/text-width'
 import { formatCount } from '../format'
 import type { Profile } from './data'
 import type { CardOptions } from './schema'
 import { STATS, type StatKey } from './stats'
+import { escapeXml, measureText } from './text'
 
 const SANS = `Inter,'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`
 const MONO = `'Geist Mono','JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace`
