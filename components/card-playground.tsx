@@ -2,36 +2,59 @@
 
 /* eslint-disable @next/next/no-img-element -- the card is an SVG served by our own API */
 
-import { IconCheck, IconCopy, IconRefresh, IconX } from '@tabler/icons-react'
+import { IconCheck, IconCopy, IconLayoutColumns, IconLayoutRows, IconRefresh, IconX } from '@tabler/icons-react'
 import { useDeferredValue, useEffect, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Field, FieldContent, FieldDescription, FieldGroup, FieldLabel, FieldTitle } from '@/components/ui/field'
-import { Input } from '@/components/ui/input'
-import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '@/components/ui/input-group'
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+  InputGroupText,
+} from '@/components/ui/input-group'
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { cn } from '@/lib/utils'
-import { DEFAULT_STATS, STAT_KEYS, STATS, type CardTheme, type StatKey, type StatLayout } from '@/server/lib/card/stats'
+import {
+  CARD_THEMES,
+  DEFAULT_STATS,
+  STAT_KEYS,
+  STATS,
+  type CardTheme,
+  type StatKey,
+  type StatLayout,
+} from '@/server/lib/card/stats'
 
-/** The mono, uppercase micro-type used for labels and controls across the page. */
-const MICRO = 'font-mono text-[10px] font-normal tracking-widest uppercase'
-const CONTROL = 'font-mono text-[11px] font-normal tracking-wider uppercase'
+/** The mono micro-type used for labels and controls across the page. Text is written in sentence case. */
+const MICRO = 'font-mono text-[10px] font-normal tracking-wide'
+const CONTROL = 'font-mono text-[11px] font-normal'
+
+/**
+ * A checked stat row looks like a pressed toggle chip: an 8% foreground tint and a 35% foreground border.
+ * The tint is mixed into the background rather than layered as alpha, because the grid behind the rows
+ * is the border color and would show through.
+ */
+const STAT_CHECKED = [
+  'has-data-checked:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
+  'dark:has-data-checked:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
+  'has-data-checked:ring-1 has-data-checked:ring-foreground/35 has-data-checked:ring-inset',
+  'has-data-checked:hover:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
+].join(' ')
 
 type Options = {
   user: string
   stats: StatKey[]
   avatar: boolean
-  bio: boolean
   graph: boolean
   languages: boolean
   footer: boolean
-  title: string
   theme: CardTheme
   layout: StatLayout
-  cols: 0 | 1 | 2 | 3 | 4
+  cols: 1 | 2 | 3 | 4
   format: 'compact' | 'full'
   width: number
   langs: number
@@ -47,14 +70,12 @@ const DEFAULTS: Options = {
   user: 'torvalds',
   stats: DEFAULT_STATS,
   avatar: true,
-  bio: false,
   graph: true,
-  languages: false,
+  languages: true,
   footer: true,
-  title: '',
   theme: 'dark',
   layout: 'stacked',
-  cols: 0,
+  cols: 3,
   format: 'compact',
   width: 520,
   langs: 6,
@@ -68,9 +89,8 @@ const DEFAULTS: Options = {
 
 const SECTIONS = [
   { key: 'avatar', label: 'Avatar' },
-  { key: 'bio', label: 'Bio' },
-  { key: 'graph', label: 'Contribution graph' },
-  { key: 'languages', label: 'Top languages' },
+  { key: 'graph', label: 'Contribution Graph' },
+  { key: 'languages', label: 'Top Languages' },
   { key: 'footer', label: 'Footer' },
 ] as const
 
@@ -87,10 +107,9 @@ function buildPath(o: Options) {
   const same = o.stats.length === DEFAULT_STATS.length && o.stats.every((s, i) => s === DEFAULT_STATS[i])
   if (!same) q.set('stats', o.stats.join(','))
   for (const { key } of SECTIONS) if (o[key] !== DEFAULTS[key]) q.set(key, String(o[key]))
-  if (o.title.trim()) q.set('title', o.title.trim())
   if (o.theme !== DEFAULTS.theme) q.set('theme', o.theme)
   if (o.layout !== DEFAULTS.layout) q.set('layout', o.layout)
-  if (o.cols) q.set('cols', String(o.cols))
+  if (o.cols !== DEFAULTS.cols) q.set('cols', String(o.cols))
   if (o.format !== DEFAULTS.format) q.set('format', o.format)
   if (o.width !== DEFAULTS.width) q.set('width', String(o.width))
   if (o.languages && o.langs !== DEFAULTS.langs) q.set('langs', String(o.langs))
@@ -101,6 +120,13 @@ function buildPath(o: Options) {
   return `/api/card/github/${encodeURIComponent(o.user.trim() || 'octocat')}${query ? `?${query}` : ''}`
 }
 
+/**
+ * In dev the preview adds a per-page-load query param, so a reload always shows the card as the server
+ * renders it now, never a copy the browser cached earlier. Embed URLs never carry it.
+ */
+const PREVIEW_NONCE = process.env.NODE_ENV === 'development' ? `_dev=${Date.now()}` : ''
+const previewSrc = (path: string) => (PREVIEW_NONCE ? `${path}${path.includes('?') ? '&' : '?'}${PREVIEW_NONCE}` : path)
+
 export function CardPlayground() {
   const [options, setOptions] = useState(DEFAULTS)
   const [user, setUser] = useState(DEFAULTS.user)
@@ -110,11 +136,12 @@ export function CardPlayground() {
 
   const set = <K extends keyof Options>(key: K, value: Options[K]) => setOptions((o) => ({ ...o, [key]: value }))
 
-  // Typing a username shouldn't hit GitHub on every keystroke.
-  useEffect(() => {
-    const id = setTimeout(() => setOptions((o) => ({ ...o, user })), 500)
-    return () => clearTimeout(id)
-  }, [user])
+  // The card only fetches a new user on submit, so typing never hits GitHub.
+  const pending = user.trim() !== options.user
+  function applyUser(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    set('user', user.trim())
+  }
 
   // eslint-disable-next-line react-hooks/set-state-in-effect -- origin only exists in the browser
   useEffect(() => setOrigin(window.location.origin), [])
@@ -125,7 +152,7 @@ export function CardPlayground() {
   useEffect(() => {
     const next = new Image()
     next.onload = next.onerror = () => setShownPath(path)
-    next.src = path
+    next.src = previewSrc(path)
     // A newer tweak supersedes this one; don't let a slow response swap in a stale card.
     return () => {
       next.onload = next.onerror = null
@@ -144,20 +171,36 @@ export function CardPlayground() {
       {/* Controls */}
       <div className='flex flex-col gap-px'>
         <Panel title='Username' index='01'>
-          <InputGroup className='h-10'>
-            <InputGroupAddon>
-              <InputGroupText className='font-mono'>github.com/</InputGroupText>
-            </InputGroupAddon>
-            <InputGroupInput
-              aria-label='GitHub username'
-              value={user}
-              onChange={(e) => setUser(e.target.value)}
-              spellCheck={false}
-              autoCapitalize='off'
-              placeholder='octocat'
-              className='pl-0! font-mono'
-            />
-          </InputGroup>
+          <form onSubmit={applyUser}>
+            <InputGroup className='h-10'>
+              <InputGroupAddon>
+                <InputGroupText className='font-mono'>github.com/</InputGroupText>
+              </InputGroupAddon>
+              <InputGroupInput
+                aria-label='GitHub username'
+                value={user}
+                onChange={(e) => setUser(e.target.value)}
+                spellCheck={false}
+                autoCapitalize='off'
+                placeholder='octocat'
+                className='pl-0! font-mono'
+              />
+              <InputGroupAddon align='inline-end'>
+                <InputGroupButton
+                  type='submit'
+                  disabled={!pending}
+                  // Same soft tint as a pressed toggle, so a pending load stands out without glaring.
+                  className={cn(
+                    MICRO,
+                    'rounded-none',
+                    pending && 'bg-foreground/8 text-foreground hover:bg-foreground/12'
+                  )}
+                >
+                  Load
+                </InputGroupButton>
+              </InputGroupAddon>
+            </InputGroup>
+          </form>
         </Panel>
 
         <Panel
@@ -183,7 +226,7 @@ export function CardPlayground() {
                   key={key}
                   htmlFor={`stat-${key}`}
                   title={STATS[key].description}
-                  className='w-full border-0 bg-background hover:bg-muted/60'
+                  className={cn('w-full border-0 bg-background hover:bg-muted/60', STAT_CHECKED)}
                 >
                   <Field orientation='horizontal' className='items-center gap-3 px-3! py-2.5!'>
                     <Checkbox
@@ -192,7 +235,15 @@ export function CardPlayground() {
                       onCheckedChange={(value) => toggleStat(key, value)}
                     />
                     <FieldContent className='min-w-0 gap-0'>
-                      <FieldTitle className={cn(CONTROL, 'block w-full truncate')}>{STATS[key].label}</FieldTitle>
+                      <FieldTitle
+                        className={cn(
+                          CONTROL,
+                          'block w-full truncate text-muted-foreground',
+                          checked && 'text-foreground'
+                        )}
+                      >
+                        {STATS[key].label}
+                      </FieldTitle>
                       <FieldDescription className='truncate text-[11px]'>{STATS[key].description}</FieldDescription>
                     </FieldContent>
                     <span className='w-4 shrink-0 text-right font-mono text-[10px] text-muted-foreground tabular-nums'>
@@ -216,35 +267,37 @@ export function CardPlayground() {
             ))}
           </div>
           {options.languages && (
-            <Control label='Languages shown' value={String(options.langs)}>
-              <Slider min={2} max={10} value={options.langs} onValueChange={(value) => set('langs', value as number)} />
-            </Control>
+            <SliderControl
+              label='Languages Shown'
+              min={2}
+              max={10}
+              value={options.langs}
+              onCommit={(value) => set('langs', value)}
+            />
           )}
         </Panel>
 
         <Panel title='Appearance' index='04'>
           <FieldGroup className='gap-5'>
-            <Control label='Theme'>
-              <Segmented
-                value={options.theme}
-                options={['dark', 'light', 'auto']}
-                onChange={(v) => set('theme', v as CardTheme)}
-              />
-            </Control>
-            <Control label='Stat layout'>
-              <Segmented
-                value={options.layout}
-                options={['stacked', 'inline']}
-                labels={{ stacked: 'Label above value', inline: 'Label ↔ value' }}
-                onChange={(v) => set('layout', v as StatLayout)}
-              />
-            </Control>
+            <div className='grid gap-5 sm:grid-cols-2'>
+              <Control label='Theme'>
+                <Segmented value={options.theme} options={CARD_THEMES} onChange={(v) => set('theme', v as CardTheme)} />
+              </Control>
+              <Control label='Stat Layout'>
+                <Segmented
+                  value={options.layout}
+                  options={['stacked', 'inline']}
+                  labels={{ stacked: 'Label Above Value', inline: 'Label Beside Value' }}
+                  icons={{ stacked: <IconLayoutRows />, inline: <IconLayoutColumns /> }}
+                  onChange={(v) => set('layout', v as StatLayout)}
+                />
+              </Control>
+            </div>
             <div className='grid gap-5 sm:grid-cols-2'>
               <Control label='Columns'>
                 <Segmented
                   value={String(options.cols)}
-                  options={['0', '1', '2', '3', '4']}
-                  labels={{ 0: 'auto' }}
+                  options={['1', '2', '3', '4']}
                   onChange={(v) => set('cols', Number(v) as Options['cols'])}
                 />
               </Control>
@@ -257,24 +310,15 @@ export function CardPlayground() {
                 />
               </Control>
             </div>
-            <Control label='Width' value={`${options.width}px`}>
-              <Slider
-                min={400}
-                max={800}
-                step={10}
-                value={options.width}
-                onValueChange={(value) => set('width', value as number)}
-              />
-            </Control>
-            <Control label='Title' htmlFor='card-title'>
-              <Input
-                id='card-title'
-                value={options.title}
-                maxLength={40}
-                onChange={(e) => set('title', e.target.value)}
-                placeholder='GitHub Stats'
-              />
-            </Control>
+            <SliderControl
+              label='Width'
+              min={400}
+              max={800}
+              step={10}
+              value={options.width}
+              format={(value) => `${value}px`}
+              onCommit={(value) => set('width', value)}
+            />
             <div className='grid grid-cols-2 gap-px border bg-border sm:grid-cols-4'>
               {COLORS.map(({ key, label }) => (
                 <ColorField
@@ -288,7 +332,7 @@ export function CardPlayground() {
             </div>
             <div className='flex flex-wrap gap-2'>
               <Chip pressed={!options.hideBorder} onPressedChange={(pressed) => set('hideBorder', !pressed)}>
-                Outer border
+                Outer Border
               </Chip>
               <Chip pressed={options.animate} onPressedChange={(pressed) => set('animate', pressed)}>
                 Animation
@@ -318,7 +362,9 @@ export function CardPlayground() {
                   'repeating-linear-gradient(45deg, color-mix(in oklch, var(--foreground) 5%, transparent) 0 1px, transparent 1px 8px)',
               }}
             >
-              {shownPath && <img src={shownPath} alt={`GitHub card for ${options.user}`} className='max-w-full' />}
+              {shownPath && (
+                <img src={previewSrc(shownPath)} alt={`GitHub card for ${options.user}`} className='max-w-full' />
+              )}
               {shownPath !== path && (
                 <span className={cn(MICRO, 'absolute top-3 right-3 text-muted-foreground')}>Loading…</span>
               )}
@@ -327,8 +373,8 @@ export function CardPlayground() {
           <Panel title='Embed' index='06'>
             <div className='flex flex-col gap-4'>
               <Snippet label='URL' value={url} />
-              <Snippet label='Markdown' value={`![GitHub stats](${url})`} />
-              <Snippet label='HTML' value={`<img src="${url}" alt="GitHub stats" />`} />
+              <Snippet label='Markdown' value={`![GitHub Stats](${url})`} />
+              <Snippet label='HTML' value={`<img src="${url}" alt="GitHub Stats" />`} />
             </div>
           </Panel>
         </div>
@@ -354,7 +400,7 @@ function Panel({
   return (
     <section className='flex flex-col gap-4 bg-background p-6'>
       <header className='flex min-h-6 items-center justify-between gap-4'>
-        <h2 className='flex items-center gap-3 font-mono text-xs tracking-widest uppercase'>
+        <h2 className='flex items-center gap-3 font-mono text-xs tracking-wide'>
           <span className='text-muted-foreground'>{index}</span>
           {title}
         </h2>
@@ -366,6 +412,42 @@ function Panel({
 }
 
 /** A labelled control with an optional live value on the right. */
+/**
+ * A slider that only changes the card when released (or on a key press), so dragging across
+ * the range requests one card instead of one per step. The label tracks the thumb meanwhile.
+ */
+function SliderControl({
+  label,
+  value,
+  format = String,
+  onCommit,
+  ...props
+}: {
+  label: string
+  value: number
+  min: number
+  max: number
+  step?: number
+  format?: (value: number) => string
+  onCommit: (value: number) => void
+}) {
+  // Non-null only while dragging; otherwise the committed value shows, so resets come through.
+  const [draft, setDraft] = useState<number | null>(null)
+  return (
+    <Control label={label} value={format(draft ?? value)}>
+      <Slider
+        {...props}
+        value={draft ?? value}
+        onValueChange={(next) => setDraft(next as number)}
+        onValueCommitted={(next) => {
+          setDraft(null)
+          if (next !== value) onCommit(next as number)
+        }}
+      />
+    </Control>
+  )
+}
+
 function Control({
   label,
   value,
@@ -406,11 +488,14 @@ function Segmented({
   value,
   options,
   labels = {},
+  icons = {},
   onChange,
 }: {
   value: string
-  options: string[]
+  options: readonly string[]
   labels?: Record<string, string>
+  /** Options with an icon show only the icon; their label becomes the accessible name and tooltip. */
+  icons?: Record<string, React.ReactNode>
   onChange: (value: string) => void
 }) {
   return (
@@ -423,11 +508,21 @@ function Segmented({
       onValueChange={(values) => values[0] && onChange(values[0])}
       className='w-full'
     >
-      {options.map((option) => (
-        <ToggleGroupItem key={option} value={option} className={cn(CONTROL, 'flex-1 not-first:-ml-px')}>
-          {labels[option] ?? option}
-        </ToggleGroupItem>
-      ))}
+      {options.map((option) => {
+        const label = labels[option] ?? option.charAt(0).toUpperCase() + option.slice(1)
+        const icon = icons[option]
+        return (
+          <ToggleGroupItem
+            key={option}
+            value={option}
+            aria-label={icon ? label : undefined}
+            title={icon ? label : undefined}
+            className={cn(CONTROL, 'flex-1 not-first:-ml-px')}
+          >
+            {icon ?? label}
+          </ToggleGroupItem>
+        )
+      })}
     </ToggleGroup>
   )
 }

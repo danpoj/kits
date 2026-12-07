@@ -15,7 +15,7 @@ const PALETTES = {
 const PAD = 24
 /** Row height per stat layout. */
 const STAT_HEIGHT = { stacked: 80, inline: 48 }
-const LETTER_SPACING = 0.08
+const LETTER_SPACING = 0.02
 
 const r = (n: number) => Math.round(n * 100) / 100
 
@@ -34,32 +34,18 @@ function fit(text: string, max: number, width: (s: string) => number) {
   return chars.join('').trimEnd() + '…'
 }
 
-/** Greedy word wrap into at most `lines` lines; the last line is truncated. */
-function wrap(text: string, max: number, size: number, lines: number) {
-  const words = text.replace(/\s+/g, ' ').trim().split(' ')
-  const out: string[] = []
-  let line = ''
-  for (let i = 0; i < words.length; i++) {
-    const next = line ? `${line} ${words[i]}` : words[i]
-    if (sansWidth(next, size) <= max || !line) {
-      line = next
-      continue
-    }
-    out.push(line)
-    line = words[i]
-    if (out.length === lines - 1) {
-      line = words.slice(i).join(' ')
-      break
-    }
-  }
-  if (line) out.push(line)
-  return out.slice(0, lines).map((l, i) => (i === lines - 1 ? fit(l, max, (s) => sansWidth(s, size)) : l))
-}
-
 // ─── Pieces ────────────────────────────────────────────────────────────────────
 
 function text(x: number, y: number, cls: string, content: string, extra = '') {
   return `<text x="${r(x)}" y="${r(y)}" class="${cls}"${extra}>${escapeXml(content)}</text>`
+}
+
+/** A stat label. A mono `·` fills a whole cell, so its neighbours are pulled in to sit flush against it. */
+function statLabel(x: number, y: number, content: string) {
+  const [head, ...rest] = content.split('·')
+  const body =
+    escapeXml(head) + rest.map((p) => `<tspan dx="-2">·</tspan><tspan dx="-2">${escapeXml(p)}</tspan>`).join('')
+  return `<text x="${r(x)}" y="${r(y)}" class="m mu label">${body}</text>`
 }
 
 function hline(y: number, width: number) {
@@ -84,16 +70,9 @@ function formatStat(key: StatKey, profile: Profile, format: CardOptions['format'
   return { value }
 }
 
-/**
- * With no explicit `cols`: inline rows read best in one or two columns; stacked cells pick
- * the column count that leaves the fewest empty cells (3 wins ties).
- */
+/** `cols` is a maximum: fewer stats than columns share the row instead of leaving cells empty. */
 function columnsFor(count: number, o: CardOptions) {
-  if (o.cols) return o.cols
-  if (o.layout === 'inline') return count > 1 && o.width >= 480 ? 2 : 1
-  if (count <= 4) return Math.max(count, 1)
-  const empty = (c: number) => (c - (count % c)) % c
-  return empty(4) < empty(3) ? 4 : 3
+  return Math.max(Math.min(o.cols, count), 1)
 }
 
 type Section = { svg: string; height: number }
@@ -101,10 +80,7 @@ type Section = { svg: string; height: number }
 function header(profile: Profile, o: CardOptions, width: number): Section {
   const avatarSize = 48
   const textX = o.avatar && profile.avatar ? PAD + avatarSize + 16 : PAD
-  const title = (o.title ?? 'GitHub Stats').toUpperCase()
-  const since = `SINCE ${new Date(profile.createdAt).getUTCFullYear()}`
-  const rightWidth = Math.max(monoWidth(title, 10), monoWidth(since, 10))
-  const textMax = width - textX - PAD - rightWidth - 20
+  const textMax = width - textX - PAD
 
   const parts: string[] = []
   if (o.avatar && profile.avatar) {
@@ -119,19 +95,8 @@ function header(profile: Profile, o: CardOptions, width: number): Section {
     monoWidth(s, 11, 0)
   )
   parts.push(text(textX, PAD + 21, 's fg name', name), text(textX, PAD + 41, 'm mu sub', sub))
-  parts.push(
-    text(width - PAD, PAD + 15, 'm sb label', title, ' text-anchor="end"'),
-    text(width - PAD, PAD + 41, 'm sb label', since, ' text-anchor="end"')
-  )
 
-  let height = PAD + avatarSize + PAD
-  if (o.bio && profile.bio) {
-    const lines = wrap(profile.bio, width - PAD * 2, 13, 2)
-    const top = PAD + avatarSize + 18
-    lines.forEach((line, i) => parts.push(text(PAD, top + 13 + i * 20, 's mu bio', line)))
-    height = top + lines.length * 20 + PAD - 4
-  }
-  return { svg: parts.join(''), height }
+  return { svg: parts.join(''), height: PAD + avatarSize + PAD }
 }
 
 function statGrid(profile: Profile, o: CardOptions, width: number, animate: boolean): Section {
@@ -150,21 +115,21 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
     const y = Math.floor(i / cols) * height
     const { value, unit } = formatStat(key, profile, o.format)
     const valueText = unit
-      ? `<tspan>${escapeXml(value)}</tspan><tspan class="m sb unit" dx="5">${unit.toUpperCase()}</tspan>`
+      ? `<tspan>${escapeXml(value)}</tspan><tspan class="m sb unit" dx="5">${unit}</tspan>`
       : escapeXml(value)
 
     let cell: string
     if (o.layout === 'inline') {
       // Label on the left, value pinned to the right edge; the label gives way when space runs out.
       const valueWidth = sansWidth(value, 14) + (unit ? 5 + monoWidth(unit, 10) : 0)
-      const label = fit(STATS[key].label.toUpperCase(), room - valueWidth - 12, (s) => monoWidth(s, 10))
+      const label = fit(STATS[key].label, room - valueWidth - 12, (s) => monoWidth(s, 10))
       cell =
-        text(x + inset, y + 29, 'm mu label', label) +
+        statLabel(x + inset, y + 29, label) +
         `<text x="${r(x + cellWidth - inset)}" y="${y + 29}" class="s fg value-inline" text-anchor="end">${valueText}</text>`
     } else {
-      const label = fit(STATS[key].label.toUpperCase(), room, (s) => monoWidth(s, 10))
+      const label = fit(STATS[key].label, room, (s) => monoWidth(s, 10))
       cell =
-        text(x + inset, y + 28, 'm mu label', label) +
+        statLabel(x + inset, y + 28, label) +
         `<text x="${r(x + inset)}" y="${y + 61}" class="s fg value">${valueText}</text>`
     }
     parts.push(group(cell, animate, 120 + i * 50))
@@ -182,7 +147,7 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
   return { svg: parts.join(''), height: rows * height }
 }
 
-const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 function graph(profile: Profile, o: CardOptions, width: number, animate: boolean): Section {
   const days = profile.calendar
@@ -194,11 +159,11 @@ function graph(profile: Profile, o: CardOptions, width: number, animate: boolean
   const size = step - gap
   const top = 44
   const total = profile.stats.contributions
-  const totalText = `${o.format === 'compact' ? formatCount(total) : total.toLocaleString('en-US')} IN THE LAST YEAR`
+  const totalText = `${o.format === 'compact' ? formatCount(total) : total.toLocaleString('en-US')} In The Last Year`
 
   const parts: string[] = [
-    text(PAD, 28, 'm mu label', 'CONTRIBUTIONS'),
-    text(width - PAD, 28, 'm sb label', totalText.toUpperCase(), ' text-anchor="end"'),
+    text(PAD, 28, 'm mu label', 'Contributions'),
+    text(width - PAD, 28, 'm sb label', totalText, ' text-anchor="end"'),
   ]
 
   const columns: string[][] = Array.from({ length: weeks }, () => [])
@@ -235,8 +200,8 @@ function languages(profile: Profile, o: CardOptions, width: number, animate: boo
   const items = rest > 0 ? [...shown, { name: 'Other', color: '#858585', size: rest }] : shown
 
   const parts: string[] = [
-    text(PAD, 28, 'm mu label', 'TOP LANGUAGES'),
-    text(width - PAD, 28, 'm sb label', 'BY CODE SIZE', ' text-anchor="end"'),
+    text(PAD, 28, 'm mu label', 'Top Languages'),
+    text(width - PAD, 28, 'm sb label', 'By Code Size', ' text-anchor="end"'),
   ]
 
   // Stacked bar with hairline gaps between segments.
@@ -286,8 +251,8 @@ function footer(profile: Profile, width: number): Section {
   const date = profile.fetchedAt.slice(0, 10)
   return {
     svg:
-      text(PAD, 23, 'm sb foot', `GITHUB.COM/${profile.login.toUpperCase()}`) +
-      text(width - PAD, 23, 'm sb foot', `UPDATED ${date}`, ' text-anchor="end"'),
+      text(PAD, 23, 'm sb foot', `github.com/${profile.login}`) +
+      text(width - PAD, 23, 'm sb foot', `Updated ${date}`, ' text-anchor="end"'),
     height: 36,
   }
 }
@@ -295,14 +260,8 @@ function footer(profile: Profile, width: number): Section {
 // ─── Frame ─────────────────────────────────────────────────────────────────────
 
 function styles(o: CardOptions) {
-  const palette = (theme: keyof typeof PALETTES) => {
-    const p = PALETTES[theme]
-    return `--bg:${o.bg ?? p.bg};--fg:${o.text ?? p.fg};--accent:${o.accent ?? o.text ?? p.fg};`
-  }
-  const vars =
-    o.theme === 'auto'
-      ? `svg{${palette('light')}}@media (prefers-color-scheme:dark){svg{${palette('dark')}}}`
-      : `svg{${palette(o.theme)}}`
+  const p = PALETTES[o.theme]
+  const vars = `svg{--bg:${o.bg ?? p.bg};--fg:${o.text ?? p.fg};--accent:${o.accent ?? o.text ?? p.fg};}`
   // Lines and muted text are derived from the foreground so custom colors stay coherent.
   const line = o.border ? `stroke:${o.border}` : 'stroke:var(--fg);stroke-opacity:.14'
   return [
@@ -312,12 +271,12 @@ function styles(o: CardOptions) {
     `.ln{${line};stroke-width:1;shape-rendering:crispEdges}`,
     `.bg{fill:var(--bg)}`,
     `.name{font-size:18px;font-weight:600;letter-spacing:-.01em}`,
-    `.sub{font-size:11px}.bio{font-size:13px}`,
+    `.sub{font-size:11px}`,
     `.label{font-size:10px;letter-spacing:${LETTER_SPACING}em}`,
     `.value{font-size:26px;font-weight:500;letter-spacing:-.025em;font-variant-numeric:tabular-nums}`,
     `.value-inline{font-size:14px;font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums}`,
     `.unit{font-size:10px;font-weight:400;letter-spacing:${LETTER_SPACING}em}`,
-    `.month{font-size:9px;letter-spacing:${LETTER_SPACING}em}.foot{font-size:9px;letter-spacing:.1em}`,
+    `.month{font-size:9px;letter-spacing:${LETTER_SPACING}em}.foot{font-size:9px;letter-spacing:${LETTER_SPACING}em}`,
     `.lang{font-size:12px}.pct{font-size:10px;font-variant-numeric:tabular-nums}`,
     `.l0{fill:var(--fg);fill-opacity:.07}.l1{fill:var(--accent);fill-opacity:.28}.l2{fill:var(--accent);fill-opacity:.5}.l3{fill:var(--accent);fill-opacity:.75}.l4{fill:var(--accent)}`,
     `.a{animation:fade .6s ease-out both}@keyframes fade{from{opacity:0}to{opacity:1}}`,
@@ -382,8 +341,8 @@ export function renderErrorCard(message: string, o: Partial<CardOptions>, login?
   } as CardOptions
   const width = options.width
   const body =
-    text(PAD, PAD + 15, 'm sb label', 'GITHUB STATS · ERROR') +
-    (login ? text(width - PAD, PAD + 15, 'm sb label', `@${login}`.toUpperCase(), ' text-anchor="end"') : '') +
+    text(PAD, PAD + 15, 'm sb label', 'GitHub Stats · Error') +
+    (login ? text(width - PAD, PAD + 15, 'm sb label', `@${login}`, ' text-anchor="end"') : '') +
     text(
       PAD,
       PAD + 50,

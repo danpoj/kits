@@ -13,7 +13,6 @@ export type Language = { name: string; color: string; size: number }
 export type Profile = {
   login: string
   name: string | null
-  bio: string | null
   location: string | null
   company: string | null
   avatar: string | null
@@ -62,7 +61,6 @@ const PROFILE_QUERY = /* GraphQL */ `
     user(login: $login) {
       login
       name
-      bio
       location
       company
       createdAt
@@ -247,7 +245,6 @@ type ProfileResponse = {
   user: {
     login: string
     name: string | null
-    bio: string | null
     location: string | null
     company: string | null
     createdAt: string
@@ -316,7 +313,6 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
     data: {
       login: user.login,
       name: user.name,
-      bio: user.bio,
       location: user.location,
       company: user.company,
       avatar: await inlineImage(user.avatarUrl),

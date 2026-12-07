@@ -11,9 +11,10 @@ const toggleVariants = cva(
       variant: {
         default: 'bg-transparent',
         outline: 'border border-input bg-transparent hover:bg-muted',
-        // Pressed items invert, like a filled chip.
+        // Pressed items get a soft tint and a firmer border rather than inverting, so they don't glare.
+        // `relative z-10` keeps a pressed item's border on top where segmented items overlap.
         solid:
-          'border border-input bg-transparent text-muted-foreground hover:border-foreground/40 hover:bg-transparent aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background',
+          'border border-input bg-transparent text-muted-foreground hover:border-foreground/25 hover:bg-transparent hover:text-foreground aria-pressed:relative aria-pressed:z-10 aria-pressed:border-foreground/35 aria-pressed:bg-foreground/8 aria-pressed:text-foreground',
       },
       size: {
         default: 'h-9 min-w-9 px-3 has-data-[icon=inline-end]:pr-2.5 has-data-[icon=inline-start]:pl-2.5',

@@ -7,7 +7,7 @@ export default function Page() {
     <main className='mx-auto flex max-w-6xl flex-col gap-10 p-6 py-12'>
       <header className='grid gap-6 md:grid-cols-2 md:items-end'>
         <div className='flex flex-col gap-3'>
-          <span className='font-mono text-xs tracking-widest text-muted-foreground uppercase'>Kits / Card</span>
+          <span className='font-mono text-xs tracking-wide text-muted-foreground'>Kits / Card</span>
           <h1 className='text-3xl font-semibold tracking-tight'>GitHub profile card</h1>
         </div>
         <p className='text-sm text-muted-foreground md:text-right'>

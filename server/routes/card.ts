@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { getProfile } from '../lib/card/data'
 import { renderCard, renderErrorCard } from '../lib/card/render'
 import { cardSchema, type CardOptions } from '../lib/card/schema'
+import { CARD_THEMES } from '../lib/card/stats'
 
 const CACHE = {
   ok: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
@@ -15,13 +16,14 @@ const CACHE = {
 function svg(c: Context, body: string, cache: keyof typeof CACHE, status: 200 | 400 = 200) {
   return c.body(body, status, {
     'Content-Type': 'image/svg+xml; charset=utf-8',
-    'Cache-Control': CACHE[cache],
+    // In dev, let every reload show the card as the code now renders it.
+    'Cache-Control': process.env.NODE_ENV === 'development' ? 'no-store' : CACHE[cache],
   })
 }
 
 /** Theme and width still apply to the error card so it matches what was asked for. */
 function looks(query: Record<string, string>): Partial<CardOptions> {
-  const theme = z.enum(['dark', 'light', 'auto']).safeParse(query.theme)
+  const theme = z.enum(CARD_THEMES).safeParse(query.theme)
   const width = z.coerce.number().int().min(400).max(800).safeParse(query.width)
   return { theme: theme.success ? theme.data : undefined, width: width.success ? width.data : undefined }
 }
