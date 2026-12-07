@@ -1,0 +1,55 @@
+import { zValidator } from '@hono/zod-validator'
+import { Hono, type Context } from 'hono'
+import { z } from 'zod'
+
+import { getProfile } from '../lib/card/data'
+import { renderCard, renderErrorCard } from '../lib/card/render'
+import { cardSchema, type CardOptions } from '../lib/card/schema'
+
+const CACHE = {
+  ok: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+  error: 'public, max-age=300, s-maxage=300',
+  invalid: 'no-store',
+} as const
+
+function svg(c: Context, body: string, cache: keyof typeof CACHE, status: 200 | 400 = 200) {
+  return c.body(body, status, {
+    'Content-Type': 'image/svg+xml; charset=utf-8',
+    'Cache-Control': CACHE[cache],
+  })
+}
+
+/** Theme and width still apply to the error card so it matches what was asked for. */
+function looks(query: Record<string, string>): Partial<CardOptions> {
+  const theme = z.enum(['dark', 'light', 'auto']).safeParse(query.theme)
+  const width = z.coerce.number().int().min(400).max(800).safeParse(query.width)
+  return { theme: theme.success ? theme.data : undefined, width: width.success ? width.data : undefined }
+}
+
+function invalidHook(
+  result: { success: true } | { success: false; error: { issues: { message: string }[] } },
+  c: Context
+) {
+  if (result.success) return
+  const reason = result.error.issues[0]?.message ?? 'invalid request'
+  const options = Object.fromEntries(Object.entries(looks(c.req.query())).filter(([, v]) => v !== undefined))
+  return svg(c, renderErrorCard(reason, options), 'invalid', 400)
+}
+
+// GitHub logins: letters, digits and single hyphens, up to 39 characters.
+const params = z.object({ user: z.string().regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i, 'invalid username') })
+
+export const card = new Hono()
+  // GitHub profile card: /api/card/github/danpoj?stats=stars,prs&theme=light
+  .get(
+    '/github/:user',
+    zValidator('param', params, invalidHook),
+    zValidator('query', cardSchema, invalidHook),
+    async (c) => {
+      const { user } = c.req.valid('param')
+      const options = c.req.valid('query')
+      const result = await getProfile(user.toLowerCase())
+      if (!result.ok) return svg(c, renderErrorCard(result.message, options, user), 'error')
+      return svg(c, renderCard(result.data, options), 'ok')
+    }
+  )

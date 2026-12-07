@@ -82,10 +82,11 @@ export async function getLastCommitDate(owner: string, repo: string) {
 
 export async function getUser(user: string) {
   'use cache'
-  const result = await request<{ followers: number; public_repos: number }>(`/users/${user}`)
+  const result = await request<{ followers: number; public_repos: number; public_gists: number }>(`/users/${user}`)
   setLifetime(result)
   if (!result.ok) return result
-  return { ok: true as const, data: { followers: result.data.followers, publicRepos: result.data.public_repos } }
+  const { followers, public_repos, public_gists } = result.data
+  return { ok: true as const, data: { followers, publicRepos: public_repos, publicGists: public_gists } }
 }
 
 export type WorkflowRun = {

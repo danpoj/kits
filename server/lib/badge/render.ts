@@ -18,7 +18,7 @@ const FONT_SIZE = 11
 const PADDING_X = 6
 const FONT_FAMILY = 'Verdana,Geneva,DejaVu Sans,sans-serif'
 
-function escapeXml(text: string) {
+export function escapeXml(text: string) {
   return text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
