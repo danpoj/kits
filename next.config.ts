@@ -1,5 +1,10 @@
-import type { NextConfig } from "next"
+import type { NextConfig } from 'next'
 
-const nextConfig: NextConfig = {}
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+  reactStrictMode: false,
+  devIndicators: false,
+}
 
 export default nextConfig
