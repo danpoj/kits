@@ -18,6 +18,7 @@ import {
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
+import { SITE_URL } from '@/lib/site'
 import { cn } from '@/lib/utils'
 import {
   CARD_THEMES,
@@ -101,8 +102,8 @@ const COLORS = [
   { key: 'border', label: 'Lines', hint: 'border' },
 ] as const
 
-/** Only non-default values go in the URL, so links stay short. */
-function buildPath(o: Options) {
+/** Only non-default values go in the query, so links stay short. */
+function buildQuery(o: Options) {
   const q = new URLSearchParams()
   const same = o.stats.length === DEFAULT_STATS.length && o.stats.every((s, i) => s === DEFAULT_STATS[i])
   if (!same) q.set('stats', o.stats.join(','))
@@ -116,8 +117,54 @@ function buildPath(o: Options) {
   for (const { key } of COLORS) if (o[key]) q.set(key, o[key].replace('#', ''))
   if (o.hideBorder) q.set('hideBorder', 'true')
   if (!o.animate) q.set('animate', 'false')
-  const query = q.toString().replaceAll('%2C', ',')
-  return `/api/card/github/${encodeURIComponent(o.user.trim() || 'octocat')}${query ? `?${query}` : ''}`
+  return q.toString().replaceAll('%2C', ',')
+}
+
+const userOf = (o: Options) => o.user.trim() || 'octocat'
+
+function buildPath(o: Options) {
+  const query = buildQuery(o)
+  return `/api/card/github/${encodeURIComponent(userOf(o))}${query ? `?${query}` : ''}`
+}
+
+/** The playground preloaded with this card, so README visitors who click it can make their own. */
+function buildLink(o: Options) {
+  const query = buildQuery(o)
+  return `${SITE_URL}/card?user=${encodeURIComponent(userOf(o))}${query ? `&${query}` : ''}`
+}
+
+/** Reads a link from `buildLink` back into options. Bad values fall back to the defaults. */
+function parseOptions(search: string): Options {
+  const q = new URLSearchParams(search)
+  const o: Options = { ...DEFAULTS }
+  const user = q.get('user')?.trim()
+  if (user) o.user = user
+  const stats = q.get('stats')
+  if (stats !== null) o.stats = stats.split(',').filter((s): s is StatKey => STAT_KEYS.includes(s as StatKey))
+  const bool = (key: string) => {
+    const v = q.get(key)
+    return v === 'true' || v === '1' ? true : v === 'false' || v === '0' ? false : undefined
+  }
+  for (const { key } of SECTIONS) o[key] = bool(key) ?? o[key]
+  o.hideBorder = bool('hideBorder') ?? o.hideBorder
+  o.animate = bool('animate') ?? o.animate
+  const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T) =>
+    allowed.includes(value as T) ? (value as T) : fallback
+  o.theme = pick(q.get('theme'), CARD_THEMES, o.theme)
+  o.layout = pick(q.get('layout'), ['stacked', 'inline'] as const, o.layout)
+  o.format = pick(q.get('format'), ['compact', 'full'] as const, o.format)
+  const int = (key: string, min: number, max: number, fallback: number) => {
+    const n = Number(q.get(key))
+    return q.has(key) && Number.isInteger(n) && n >= min && n <= max ? n : fallback
+  }
+  o.cols = int('cols', 1, 4, o.cols) as Options['cols']
+  o.width = int('width', 400, 800, o.width)
+  o.langs = int('langs', 2, 10, o.langs)
+  for (const { key } of COLORS) {
+    const v = q.get(key)
+    if (v && /^[0-9a-f]{6}$/i.test(v)) o[key] = `#${v.toLowerCase()}`
+  }
+  return o
 }
 
 /**
@@ -143,11 +190,21 @@ export function CardPlayground() {
     set('user', user.trim())
   }
 
-  // eslint-disable-next-line react-hooks/set-state-in-effect -- origin only exists in the browser
-  useEffect(() => setOrigin(window.location.origin), [])
+  // Origin and a shared card's settings only exist in the browser.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect */
+    setOrigin(window.location.origin)
+    if (window.location.search) {
+      const shared = parseOptions(window.location.search)
+      setOptions(shared)
+      setUser(shared.user)
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [])
 
   const path = useDeferredValue(buildPath(options))
   const url = `${origin}${path}`
+  const link = buildLink(options)
 
   useEffect(() => {
     const next = new Image()
@@ -373,8 +430,8 @@ export function CardPlayground() {
           <Panel title='Embed' index='06'>
             <div className='flex flex-col gap-4'>
               <Snippet label='URL' value={url} />
-              <Snippet label='Markdown' value={`![GitHub Stats](${url})`} />
-              <Snippet label='HTML' value={`<img src="${url}" alt="GitHub Stats" />`} />
+              <Snippet label='Markdown' value={`[![GitHub Stats](${url})](${link})`} />
+              <Snippet label='HTML' value={`<a href="${link}"><img src="${url}" alt="GitHub Stats" /></a>`} />
             </div>
           </Panel>
         </div>

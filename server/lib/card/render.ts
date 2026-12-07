@@ -1,3 +1,5 @@
+import { SITE_HOST } from '@/lib/site'
+
 import { formatCount } from '../format'
 import type { Profile } from './data'
 import type { CardOptions } from './schema'
@@ -247,14 +249,9 @@ function languages(profile: Profile, o: CardOptions, width: number, animate: boo
   return { svg: parts.join(''), height: legendTop + (legendRows - 1) * 22 + 22 }
 }
 
-function footer(profile: Profile, width: number): Section {
-  const date = profile.fetchedAt.slice(0, 10)
-  return {
-    svg:
-      text(PAD, 23, 'm sb foot', `github.com/${profile.login}`) +
-      text(width - PAD, 23, 'm sb foot', `Updated ${date}`, ' text-anchor="end"'),
-    height: 36,
-  }
+/** Credits kits; the footer option turns it off. */
+function footer(width: number): Section {
+  return { svg: text(width - PAD, 23, 'm sb foot', SITE_HOST, ' text-anchor="end"'), height: 36 }
 }
 
 // ─── Frame ─────────────────────────────────────────────────────────────────────
@@ -322,7 +319,7 @@ export function renderCard(profile: Profile, o: CardOptions) {
   if (o.stats.length) sections.push(statGrid(profile, o, width, animate))
   if (o.graph && profile.calendar.length) sections.push(graph(profile, o, width, animate))
   if (o.languages && profile.languages.length) sections.push(languages(profile, o, width, animate))
-  if (o.footer) sections.push(footer(profile, width))
+  if (o.footer) sections.push(footer(width))
 
   const { svg, height } = stack(sections, width)
   const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format).value}`)
