@@ -49,15 +49,18 @@ const MICRO = 'font-mono text-[10px] font-normal tracking-wide'
 const CONTROL = 'font-mono text-[11px] font-normal'
 
 /**
- * A checked stat row looks like a pressed toggle chip: an 8% foreground tint and a 35% foreground border.
- * The tint is mixed into the background rather than layered as alpha, because the grid behind the rows
- * is the border color and would show through.
+ * Stat rows read like toggle chips: a faint foreground tint on hover, a stronger one plus a 35% foreground border
+ * when checked, and a step more when a checked row is hovered. Tints are mixed into the background rather than
+ * layered as alpha, because the grid behind the rows is the border color and would show through. Hover colors are
+ * important so they win over the hover background FieldLabel brings.
  */
-const STAT_CHECKED = [
+const STAT_ROW = [
+  'cursor-pointer bg-background',
+  'hover:bg-[color-mix(in_oklab,var(--color-foreground)_4%,var(--color-background))]!',
   'has-data-checked:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
   'dark:has-data-checked:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
   'has-data-checked:ring-1 has-data-checked:ring-foreground/35 has-data-checked:ring-inset',
-  'has-data-checked:hover:bg-[color-mix(in_oklab,var(--color-foreground)_8%,var(--color-background))]',
+  'has-data-checked:hover:bg-[color-mix(in_oklab,var(--color-foreground)_11%,var(--color-background))]!',
 ].join(' ')
 
 type Options = {
@@ -431,13 +434,14 @@ export function CardPlayground() {
                   key={key}
                   htmlFor={`stat-${key}`}
                   title={STATS[key].description}
-                  className={cn('w-full border-0 bg-background hover:bg-muted/60', STAT_CHECKED)}
+                  className={cn('w-full border-0', STAT_ROW)}
                 >
                   <Field orientation='horizontal' className='items-center gap-3 px-3! py-2.5!'>
                     <Checkbox
                       id={`stat-${key}`}
                       checked={checked}
                       onCheckedChange={(value) => toggleStat(key, value)}
+                      className='cursor-pointer'
                     />
                     <FieldContent className='min-w-0 gap-0'>
                       <FieldTitle
