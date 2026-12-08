@@ -217,6 +217,97 @@ function graph(profile: Profile, o: CardOptions, width: number, animate: boolean
   return { svg: parts.join(''), height: labelY + 20 }
 }
 
+const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/**
+ * Contributions over the last year summed by weekday, as a narrow run of touching bars (Sunday first, like the graph),
+ * with a few highlights from the same calendar beside it. The busiest weekday is drawn in full accent.
+ */
+function rhythm(profile: Profile, o: CardOptions, width: number, animate: boolean): Section {
+  const days = profile.calendar
+  const totals = WEEKDAYS.map(() => 0)
+  const months = new Map<string, number>()
+  let busiest = days[0]
+  let active = 0
+  for (const day of days) {
+    totals[new Date(`${day.date}T00:00:00Z`).getUTCDay()] += day.count
+    months.set(day.date.slice(0, 7), (months.get(day.date.slice(0, 7)) ?? 0) + day.count)
+    if (day.count > busiest.count) busiest = day
+    if (day.count > 0) active++
+  }
+  const sum = totals.reduce((a, b) => a + b, 0)
+  const max = Math.max(...totals)
+  const peak = totals.indexOf(max)
+  const [bestMonth, bestMonthCount] = [...months].reduce((best, m) => (m[1] > best[1] ? m : best))
+  const monthName = (date: string) => MONTHS[Number(date.slice(5, 7)) - 1]
+  const dayCount = (n: number) => `${n.toLocaleString('en-US')} ${n === 1 ? 'day' : 'days'}`
+
+  // Bars: touching, separated only by a hairline gap.
+  const barWidth = 18
+  const barGap = 2
+  const barMax = 76
+  const top = 44
+  const base = top + barMax
+  const chartWidth = 7 * (barWidth + barGap) - barGap
+  const parts: string[] = [text(PAD, 28, 'm mu label', 'Weekly Rhythm')]
+  totals.forEach((count, i) => {
+    const x = PAD + i * (barWidth + barGap)
+    const h = max > 0 ? Math.max((count / max) * barMax, count > 0 ? 2 : 0) : 0
+    const hot = max > 0 && count === max
+    const title = `<title>${count.toLocaleString('en-US')} on ${WEEKDAYS[i]}s</title>`
+    // A faint track shows the full height, so a short bar still reads as part of the run.
+    const track = `<rect x="${x}" y="${top}" width="${barWidth}" height="${barMax}" class="l0">${title}</rect>`
+    const bar = h
+      ? `<rect x="${x}" y="${r(base - h)}" width="${barWidth}" height="${r(h)}" class="${hot ? 'l4' : 'l2'}${animate ? ' rise' : ''}"${animate ? ` style="animation-delay:${300 + i * 60}ms"` : ''}>${title}</rect>`
+      : ''
+    const label = text(
+      x + barWidth / 2,
+      base + 16,
+      `m ${hot ? 'mu' : 'sb'} month`,
+      WEEKDAYS[i][0],
+      ' text-anchor="middle"'
+    )
+    parts.push(track + bar + group(label, animate, 250 + i * 40))
+  })
+
+  // Highlights: label on the left, value pinned to the right edge.
+  const split = PAD + chartWidth + PAD
+  const left = split + PAD
+  const height = base + 36
+  parts.push(
+    vline(split, 0, height),
+    text(left, 28, 'm mu label', 'Highlights'),
+    text(width - PAD, 28, 'm sb label', 'Last Year', ' text-anchor="end"')
+  )
+  const none = '—'
+  const facts: [label: string, value: string][] = [
+    ['peak weekday', sum ? WEEKDAYS[peak].slice(0, 3) : none],
+    ['peak day', busiest.count ? `${monthName(busiest.date)} ${Number(busiest.date.slice(8))}` : none],
+    ['peak month', bestMonthCount ? monthName(bestMonth) : none],
+    ['active days', dayCount(active)],
+  ]
+  const room = width - PAD - left
+  // Rows spread over the bar's height, so the last one sits on the bars' baseline.
+  facts.forEach(([label, value], i) => {
+    const y = top + 12 + i * 21
+    const valueWidth = sansWidth(value, 12, o.font)
+    parts.push(
+      group(
+        text(
+          left,
+          y,
+          'm sb label',
+          fit(label, room - valueWidth - 12, (s) => monoWidth(s, 10))
+        ) + text(width - PAD, y, 's fg lang', value, ' text-anchor="end"'),
+        animate,
+        350 + i * 50
+      )
+    )
+  })
+
+  return { svg: parts.join(''), height }
+}
+
 function languages(profile: Profile, o: CardOptions, width: number, animate: boolean): Section {
   const all = profile.languages
   const total = all.reduce((sum, l) => sum + l.size, 0)
@@ -305,7 +396,8 @@ function styles(o: CardOptions, fontFaces: string) {
     `.l0{fill:var(--fg);fill-opacity:.07}.l1{fill:var(--accent);fill-opacity:.28}.l2{fill:var(--accent);fill-opacity:.5}.l3{fill:var(--accent);fill-opacity:.75}.l4{fill:var(--accent)}`,
     `.a{animation:fade .6s ease-out both}@keyframes fade{from{opacity:0}to{opacity:1}}`,
     `.grow{transform-box:fill-box;transform-origin:left;animation:grow .9s cubic-bezier(.2,.7,.2,1) .3s both}@keyframes grow{from{transform:scaleX(0)}}`,
-    `@media (prefers-reduced-motion:reduce){.a,.grow{animation:none}}`,
+    `.rise{transform-box:fill-box;transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}@keyframes rise{from{transform:scaleY(0)}}`,
+    `@media (prefers-reduced-motion:reduce){.a,.grow,.rise{animation:none}}`,
   ].join('')
 }
 
@@ -346,6 +438,7 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const sections: Section[] = [header(profile, o, width)]
   if (o.stats.length) sections.push(statGrid(profile, o, width, animate))
   if (o.graph && profile.calendar.length) sections.push(graph(profile, o, width, animate))
+  if (o.rhythm && profile.calendar.length) sections.push(rhythm(profile, o, width, animate))
   if (o.languages && profile.languages.length) sections.push(languages(profile, o, width, animate))
   if (o.footer) sections.push(footer(width))
 

@@ -68,6 +68,7 @@ type Options = {
   stats: StatKey[]
   avatar: boolean
   graph: boolean
+  rhythm: boolean
   languages: boolean
   footer: boolean
   theme: CardTheme
@@ -91,6 +92,7 @@ const DEFAULTS: Options = {
   stats: DEFAULT_STATS,
   avatar: true,
   graph: true,
+  rhythm: true,
   languages: true,
   footer: true,
   theme: 'dark',
@@ -112,6 +114,7 @@ const DEFAULTS: Options = {
 const SECTIONS = [
   { key: 'avatar', label: 'Avatar' },
   { key: 'graph', label: 'Contribution Graph' },
+  { key: 'rhythm', label: 'Weekly Rhythm' },
   { key: 'languages', label: 'Top Languages' },
   { key: 'footer', label: 'Footer' },
 ] as const
@@ -233,6 +236,7 @@ function toCardOptions(o: Options): CardOptions {
     stats: o.stats,
     avatar: o.avatar,
     graph: o.graph,
+    rhythm: o.rhythm,
     languages: o.languages,
     footer: o.footer,
     theme: o.theme,

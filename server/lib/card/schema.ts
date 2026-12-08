@@ -42,6 +42,7 @@ export const cardSchema = z.object({
   stats: statList.optional().transform((v) => v ?? DEFAULT_STATS),
   avatar: flag(true),
   graph: flag(true),
+  rhythm: flag(true),
   languages: flag(true),
   footer: flag(true),
   theme: z.enum(CARD_THEMES, { error: 'theme must be dark or light' }).default('dark'),
