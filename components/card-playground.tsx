@@ -2,7 +2,15 @@
 
 /* eslint-disable @next/next/no-img-element -- the card is an SVG rendered in the browser */
 
-import { IconCheck, IconCopy, IconLayoutColumns, IconLayoutRows, IconRefresh, IconX } from '@tabler/icons-react'
+import {
+  IconArrowsShuffle,
+  IconCheck,
+  IconCopy,
+  IconLayoutColumns,
+  IconLayoutRows,
+  IconRefresh,
+  IconX,
+} from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
@@ -111,6 +119,37 @@ const COLORS = [
   { key: 'text', label: 'Text', hint: 'fg' },
   { key: 'border', label: 'Lines', hint: 'border' },
 ] as const
+
+const rand = (min: number, max: number) => min + Math.random() * (max - min)
+
+function hslToHex(h: number, s: number, l: number) {
+  const a = (s / 100) * Math.min(l / 100, 1 - l / 100)
+  const channel = (n: number) => {
+    const k = (n + h / 30) % 12
+    const v = l / 100 - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))
+    return Math.round(v * 255)
+      .toString(16)
+      .padStart(2, '0')
+  }
+  return `#${channel(0)}${channel(8)}${channel(4)}`
+}
+
+/**
+ * A random palette that still reads as one: background, text and lines share a hue, tinted lightly so
+ * text keeps its contrast, and the accent is a vivid color at a harmonious offset. Lightness follows the
+ * theme, so a dark card stays dark.
+ */
+function randomColors(theme: CardTheme): Pick<Options, 'accent' | 'bg' | 'text' | 'border'> {
+  const hue = rand(0, 360)
+  const accentHue = (hue + [0, 30, 150, 180, 210][Math.floor(rand(0, 5))]) % 360
+  const dark = theme === 'dark'
+  return {
+    bg: hslToHex(hue, rand(15, 40), dark ? rand(5, 10) : rand(95, 98)),
+    text: hslToHex(hue, rand(10, 25), dark ? rand(90, 95) : rand(8, 14)),
+    border: hslToHex(hue, rand(15, 30), dark ? rand(18, 26) : rand(80, 86)),
+    accent: hslToHex(accentHue, rand(65, 90), dark ? rand(55, 66) : rand(40, 50)),
+  }
+}
 
 /** Only non-default values go in the query, so links stay short. */
 function buildQuery(o: Options) {
@@ -488,16 +527,24 @@ export function CardPlayground() {
               format={(value) => `${value}px`}
               onChange={(value) => set('width', value)}
             />
-            <div className='grid grid-cols-2 gap-px border bg-border sm:grid-cols-4'>
-              {COLORS.map(({ key, label }) => (
-                <ColorField
-                  key={key}
-                  label={label}
-                  value={options[key]}
-                  onChange={(v) => set(key, v)}
-                  fallback={key === 'bg' ? (options.theme === 'light' ? '#ffffff' : '#0a0a0a') : undefined}
-                />
-              ))}
+            <div className='flex flex-col gap-2'>
+              <div className='flex items-center justify-between'>
+                <span className={cn(MICRO, 'text-muted-foreground')}>Colors</span>
+                <TextButton onClick={() => setOptions((o) => ({ ...o, ...randomColors(o.theme) }))}>
+                  <IconArrowsShuffle data-icon='inline-start' /> Shuffle
+                </TextButton>
+              </div>
+              <div className='grid grid-cols-2 gap-px border bg-border sm:grid-cols-4'>
+                {COLORS.map(({ key, label }) => (
+                  <ColorField
+                    key={key}
+                    label={label}
+                    value={options[key]}
+                    onChange={(v) => set(key, v)}
+                    fallback={key === 'bg' ? (options.theme === 'light' ? '#ffffff' : '#0a0a0a') : undefined}
+                  />
+                ))}
+              </div>
             </div>
             <div className='flex flex-wrap gap-2'>
               <Chip pressed={options.icons} onPressedChange={(pressed) => set('icons', pressed)}>
