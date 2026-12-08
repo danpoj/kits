@@ -11,7 +11,7 @@ import {
   IconRefresh,
   IconX,
 } from '@tabler/icons-react'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import StickyBox from 'react-sticky-box'
 
 import { Button } from '@/components/ui/button'
@@ -656,7 +656,7 @@ function Panel({
 }
 
 /** A labelled control with an optional live value on the right. */
-/** A labelled slider. The preview renders in the browser, so it follows every step of a drag. */
+/** A labelled slider. The label follows the drag; the preview updates once the thumb is released. */
 function SliderControl({
   label,
   value,
@@ -672,9 +672,20 @@ function SliderControl({
   format?: (value: number) => string
   onChange: (value: number) => void
 }) {
+  // The value under the thumb while dragging; null when it matches the committed value.
+  const [draft, setDraft] = useState<number | null>(null)
+  const shown = draft ?? value
   return (
-    <Control label={label} value={format(value)}>
-      <Slider {...props} value={value} onValueChange={(next) => onChange(next as number)} />
+    <Control label={label} value={format(shown)}>
+      <Slider
+        {...props}
+        value={shown}
+        onValueChange={(next) => setDraft(next as number)}
+        onValueCommitted={(next) => {
+          setDraft(null)
+          if (next !== value) onChange(next as number)
+        }}
+      />
     </Control>
   )
 }
@@ -800,6 +811,21 @@ function ColorField({
   fallback?: string
   onChange: (value: string) => void
 }) {
+  // The color under the picker while it is open; the card only updates when the picker commits
+  // (the native `change` event), not on every `input` while dragging across it.
+  const [draft, setDraft] = useState<string | null>(null)
+  const shown = draft ?? value
+  const input = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    const el = input.current
+    if (!el) return
+    const commit = () => {
+      setDraft(null)
+      if (el.value !== value) onChange(el.value)
+    }
+    el.addEventListener('change', commit)
+    return () => el.removeEventListener('change', commit)
+  }, [value, onChange])
   return (
     <div className='flex flex-col gap-2 bg-background p-3'>
       <div className='flex h-4 items-center justify-between'>
@@ -814,12 +840,18 @@ function ColorField({
         <span
           className={cn(
             'size-5 shrink-0 border',
-            !value && 'bg-[repeating-linear-gradient(45deg,transparent_0_3px,var(--border)_3px_4px)]'
+            !shown && 'bg-[repeating-linear-gradient(45deg,transparent_0_3px,var(--border)_3px_4px)]'
           )}
-          style={value ? { backgroundColor: value } : undefined}
+          style={shown ? { backgroundColor: shown } : undefined}
         />
-        <span className={CONTROL}>{value || 'Theme'}</span>
-        <input type='color' value={value || fallback} onChange={(e) => onChange(e.target.value)} className='sr-only' />
+        <span className={CONTROL}>{shown || 'Theme'}</span>
+        <input
+          ref={input}
+          type='color'
+          value={shown || fallback}
+          onChange={(e) => setDraft(e.target.value)}
+          className='sr-only'
+        />
       </label>
     </div>
   )
