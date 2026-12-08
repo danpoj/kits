@@ -132,11 +132,14 @@ function buildPath(o: Options) {
   return `/api/card/github/${encodeURIComponent(userOf(o))}${query ? `?${query}` : ''}`
 }
 
-/** The playground preloaded with this card, so README visitors who click it can make their own. */
-function buildLink(o: Options) {
+/** The playground's own path and query for this card; `parseOptions` reads it back. */
+function buildPlaygroundPath(o: Options) {
   const query = buildQuery(o)
-  return `${SITE_URL}/card?user=${encodeURIComponent(userOf(o))}${query ? `&${query}` : ''}`
+  return `/card?user=${encodeURIComponent(userOf(o))}${query ? `&${query}` : ''}`
 }
+
+/** The playground preloaded with this card, so README visitors who click it can make their own. */
+const buildLink = (o: Options) => `${SITE_URL}${buildPlaygroundPath(o)}`
 
 /** Reads a link from `buildLink` back into options. Bad values fall back to the defaults. */
 function parseOptions(search: string): Options {
@@ -228,6 +231,19 @@ export function CardPlayground() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
 
+  // Keep the address bar on the card being shown, so reloading or copying it reopens the same card.
+  // `origin` is set by the effect above, so this skips the first render, before a shared link is read.
+  useEffect(() => {
+    if (!origin) return
+    // Wait for a pause: dragging a slider changes options many times a second, and browsers
+    // throttle replaceState (Safari throws past ~100 calls in 30s).
+    const timer = setTimeout(() => {
+      const next = buildPlaygroundPath(options)
+      if (next !== window.location.pathname + window.location.search) window.history.replaceState(null, '', next)
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [origin, options])
+
   const path = buildPath(options)
   const url = `${origin}${path}`
   const link = buildLink(options)
@@ -294,7 +310,7 @@ export function CardPlayground() {
                     pending && 'bg-foreground/8 text-foreground hover:bg-foreground/12'
                   )}
                 >
-                  Load
+                  {loading ? <span className='shimmer'>Loading</span> : 'Load'}
                 </InputGroupButton>
               </InputGroupAddon>
             </InputGroup>
@@ -370,7 +386,7 @@ export function CardPlayground() {
               min={2}
               max={10}
               value={options.langs}
-              onCommit={(value) => set('langs', value)}
+              onChange={(value) => set('langs', value)}
             />
           )}
         </Panel>
@@ -415,7 +431,7 @@ export function CardPlayground() {
               step={10}
               value={options.width}
               format={(value) => `${value}px`}
-              onCommit={(value) => set('width', value)}
+              onChange={(value) => set('width', value)}
             />
             <div className='grid grid-cols-2 gap-px border bg-border sm:grid-cols-4'>
               {COLORS.map(({ key, label }) => (
@@ -455,14 +471,27 @@ export function CardPlayground() {
           >
             <div
               className='relative flex min-h-64 items-center justify-center overflow-auto border p-6'
+              aria-busy={loading}
               style={{
                 backgroundImage:
                   'repeating-linear-gradient(45deg, color-mix(in oklch, var(--foreground) 5%, transparent) 0 1px, transparent 1px 8px)',
               }}
             >
-              {preview && <img src={preview} alt={`GitHub card for ${options.user}`} className='max-w-full' />}
+              {preview && (
+                <img
+                  src={preview}
+                  alt={`GitHub card for ${options.user}`}
+                  // The previous user's card stays as a backdrop, faded so it can't be read as the new result.
+                  className={cn(
+                    'max-w-full transition-[opacity,filter,scale] duration-300',
+                    loading && 'scale-[0.98] opacity-25 blur-[2px]'
+                  )}
+                />
+              )}
               {loading && (
-                <span className={cn(MICRO, 'absolute top-3 right-3 text-muted-foreground')}>Loading…</span>
+                <div role='status' className='absolute inset-0 flex items-center justify-center'>
+                  <span className='shimmer font-mono text-xs text-muted-foreground'>Fetching @{login}…</span>
+                </div>
               )}
             </div>
           </Panel>
@@ -508,15 +537,12 @@ function Panel({
 }
 
 /** A labelled control with an optional live value on the right. */
-/**
- * A slider that only changes the card when released (or on a key press), so dragging across
- * the range requests one card instead of one per step. The label tracks the thumb meanwhile.
- */
+/** A labelled slider. The preview renders in the browser, so it follows every step of a drag. */
 function SliderControl({
   label,
   value,
   format = String,
-  onCommit,
+  onChange,
   ...props
 }: {
   label: string
@@ -525,21 +551,11 @@ function SliderControl({
   max: number
   step?: number
   format?: (value: number) => string
-  onCommit: (value: number) => void
+  onChange: (value: number) => void
 }) {
-  // Non-null only while dragging; otherwise the committed value shows, so resets come through.
-  const [draft, setDraft] = useState<number | null>(null)
   return (
-    <Control label={label} value={format(draft ?? value)}>
-      <Slider
-        {...props}
-        value={draft ?? value}
-        onValueChange={(next) => setDraft(next as number)}
-        onValueCommitted={(next) => {
-          setDraft(null)
-          if (next !== value) onCommit(next as number)
-        }}
-      />
+    <Control label={label} value={format(value)}>
+      <Slider {...props} value={value} onValueChange={(next) => onChange(next as number)} />
     </Control>
   )
 }
