@@ -12,6 +12,7 @@ import {
   IconX,
 } from '@tabler/icons-react'
 import { useEffect, useMemo, useState } from 'react'
+import StickyBox from 'react-sticky-box'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -572,7 +573,8 @@ export function CardPlayground() {
 
       {/* Preview */}
       <div className='bg-background lg:col-start-2 lg:row-span-2 lg:row-start-1'>
-        <div className='lg:sticky lg:top-0'>
+        {/* Scrolls with the page when the preview is taller than the viewport, sticks otherwise. */}
+        <StickyBox>
           <Panel
             title='Preview'
             index='06'
@@ -608,7 +610,7 @@ export function CardPlayground() {
               )}
             </div>
           </Panel>
-        </div>
+        </StickyBox>
       </div>
 
       {/* Embed: stretches to fill the left column when the preview runs taller. */}
