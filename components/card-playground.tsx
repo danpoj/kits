@@ -22,6 +22,7 @@ import { SITE_URL } from '@/lib/site'
 import { cn } from '@/lib/utils'
 import { resolveColor } from '@/server/lib/card/colors'
 import type { Profile } from '@/server/lib/card/data'
+import { DEFAULT_FONT, FONT_KEYS, FONTS, type FontKey } from '@/server/lib/card/fonts'
 import { renderCard, renderErrorCard } from '@/server/lib/card/render'
 import type { CardOptions } from '@/server/lib/card/schema'
 import {
@@ -59,6 +60,7 @@ type Options = {
   languages: boolean
   footer: boolean
   theme: CardTheme
+  font: FontKey
   icons: boolean
   layout: StatLayout
   cols: 1 | 2 | 3 | 4
@@ -81,6 +83,7 @@ const DEFAULTS: Options = {
   languages: true,
   footer: true,
   theme: 'dark',
+  font: DEFAULT_FONT,
   icons: true,
   layout: 'stacked',
   cols: 3,
@@ -116,6 +119,7 @@ function buildQuery(o: Options) {
   if (!same) q.set('stats', o.stats.join(','))
   for (const { key } of SECTIONS) if (o[key] !== DEFAULTS[key]) q.set(key, String(o[key]))
   if (o.theme !== DEFAULTS.theme) q.set('theme', o.theme)
+  if (o.font !== DEFAULTS.font) q.set('font', o.font)
   if (!o.icons) q.set('icons', 'false')
   if (o.layout !== DEFAULTS.layout) q.set('layout', o.layout)
   if (o.cols !== DEFAULTS.cols) q.set('cols', String(o.cols))
@@ -163,6 +167,7 @@ function parseOptions(search: string): Options {
   const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T) =>
     allowed.includes(value as T) ? (value as T) : fallback
   o.theme = pick(q.get('theme'), CARD_THEMES, o.theme)
+  o.font = pick(q.get('font'), FONT_KEYS, o.font)
   o.layout = pick(q.get('layout'), ['stacked', 'inline'] as const, o.layout)
   o.format = pick(q.get('format'), ['compact', 'full'] as const, o.format)
   const int = (key: string, min: number, max: number, fallback: number) => {
@@ -189,6 +194,7 @@ function toCardOptions(o: Options): CardOptions {
     languages: o.languages,
     footer: o.footer,
     theme: o.theme,
+    font: o.font,
     accent: color(o.accent),
     bg: color(o.bg),
     text: color(o.text),
@@ -203,6 +209,32 @@ function toCardOptions(o: Options): CardOptions {
     animate: o.animate,
   }
 }
+
+const fontCache = new Map<FontKey, Promise<string>>()
+
+/** The server inlines the font files, so the preview's SVG carries the same font the embed will. */
+function fetchFontFaces(font: FontKey) {
+  let css = fontCache.get(font)
+  if (!css) {
+    css = fetch(`/api/card/font/${font}`)
+      .then((res) => (res.ok ? res.text() : ''))
+      .catch(() => '')
+    // A failed load is retried the next time the font is picked.
+    css.then((text) => text || fontCache.delete(font))
+    fontCache.set(font, css)
+  }
+  return css
+}
+
+/** One stylesheet that loads every font's name in that font, for the picker. */
+const FONT_PICKER_HREF = (() => {
+  const families = FONT_KEYS.map((key) => FONTS[key].family)
+  const q = new URLSearchParams()
+  for (const family of families) q.append('family', `${family}:wght@500`)
+  q.set('text', [...new Set(families.join(''))].join(''))
+  q.set('display', 'swap')
+  return `https://fonts.googleapis.com/css2?${q}`
+})()
 
 const svgSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -269,13 +301,27 @@ export function CardPlayground() {
     }
   }, [login])
 
+  // The chosen font's inlined @font-face rules, fetched once per font. Until they arrive the card
+  // keeps the last font it had, so switching fonts doesn't flash the fallback.
+  const [fontFaces, setFontFaces] = useState<{ font: FontKey; css: string } | null>(null)
+  useEffect(() => {
+    let current = true
+    fetchFontFaces(options.font).then((css) => current && setFontFaces({ font: options.font, css }))
+    return () => {
+      current = false
+    }
+  }, [options.font])
+
   // The card on screen keeps showing the last user's data until the new user's arrives.
   const preview = useMemo(() => {
     if (!profile) return null
-    const o = toCardOptions(options)
+    const o = toCardOptions(
+      fontFaces && fontFaces.font !== options.font ? { ...options, font: fontFaces.font } : options
+    )
+    const css = fontFaces?.css ?? ''
     const { result, user } = profile
-    return svgSrc(result.ok ? renderCard(result.data, o) : renderErrorCard(result.message, o, user))
-  }, [profile, options])
+    return svgSrc(result.ok ? renderCard(result.data, o, css) : renderErrorCard(result.message, o, user, css))
+  }, [profile, options, fontFaces])
   const loading = profile?.user !== login
 
   function toggleStat(key: StatKey, checked: boolean) {
@@ -287,8 +333,9 @@ export function CardPlayground() {
 
   return (
     <div className='grid gap-px border bg-border lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]'>
-      {/* Controls */}
-      <div className='flex flex-col gap-px'>
+      {/* Controls. On wide screens Embed sits below them and the preview has the right column to itself;
+          on narrow screens the order is controls, preview, embed. */}
+      <div className='flex flex-col gap-px lg:col-start-1 lg:row-start-1'>
         <Panel title='Username' index='01'>
           <form onSubmit={applyUser}>
             <InputGroup className='h-10'>
@@ -412,6 +459,9 @@ export function CardPlayground() {
                 />
               </Control>
             </div>
+            <Control label='Font'>
+              <FontPicker value={options.font} onChange={(font) => set('font', font)} />
+            </Control>
             <div className='grid gap-5 sm:grid-cols-2'>
               <Control label='Columns'>
                 <Segmented
@@ -466,11 +516,11 @@ export function CardPlayground() {
       </div>
 
       {/* Preview */}
-      <div className='bg-background'>
-        <div className='flex flex-col gap-px bg-border lg:sticky lg:top-0'>
+      <div className='bg-background lg:col-start-2 lg:row-span-2 lg:row-start-1'>
+        <div className='lg:sticky lg:top-0'>
           <Panel
             title='Preview'
-            index='05'
+            index='06'
             aside={
               <TextButton onClick={() => setOptions({ ...DEFAULTS, user: options.user })}>
                 <IconRefresh data-icon='inline-start' /> Reset
@@ -503,14 +553,18 @@ export function CardPlayground() {
               )}
             </div>
           </Panel>
-          <Panel title='Embed' index='06'>
-            <div className='flex flex-col gap-4'>
-              <Snippet label='URL' value={url} />
-              <Snippet label='Markdown' value={`[![GitHub Stats](${url})](${link})`} />
-              <Snippet label='HTML' value={`<a href="${link}"><img src="${url}" alt="GitHub Stats" /></a>`} />
-            </div>
-          </Panel>
         </div>
+      </div>
+
+      {/* Embed: stretches to fill the left column when the preview runs taller. */}
+      <div className='flex flex-col bg-background lg:col-start-1 lg:row-start-2'>
+        <Panel title='Embed' index='05'>
+          <div className='flex flex-col gap-4'>
+            <Snippet label='URL' value={url} />
+            <Snippet label='Markdown' value={`[![GitHub Stats](${url})](${link})`} />
+            <Snippet label='HTML' value={`<a href="${link}"><img src="${url}" alt="GitHub Stats" /></a>`} />
+          </div>
+        </Panel>
       </div>
     </div>
   )
@@ -640,6 +694,36 @@ function Segmented({
             className={cn(CONTROL, 'flex-1 not-first:-ml-px')}
           >
             {icon ?? label}
+          </ToggleGroupItem>
+        )
+      })}
+    </ToggleGroup>
+  )
+}
+
+/** Each font's name set in that font, as chips that wrap so every name shows in full. */
+function FontPicker({ value, onChange }: { value: FontKey; onChange: (font: FontKey) => void }) {
+  return (
+    <ToggleGroup
+      variant='solid'
+      size='sm'
+      value={[value]}
+      // Always one font; ignore clicks that would clear it.
+      onValueChange={(values) => values[0] && onChange(values[0] as FontKey)}
+      aria-label='Font'
+      className='w-full flex-wrap'
+    >
+      <link rel='stylesheet' href={FONT_PICKER_HREF} precedence='default' />
+      {FONT_KEYS.map((key) => {
+        const { name, family, fallback } = FONTS[key]
+        return (
+          <ToggleGroupItem
+            key={key}
+            value={key}
+            className='text-[13px]'
+            style={{ fontFamily: `'${family}', ${fallback}` }}
+          >
+            {name}
           </ToggleGroupItem>
         )
       })}

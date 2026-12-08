@@ -1,6 +1,7 @@
 import { z } from 'zod'
 
 import { resolveColor } from './colors'
+import { DEFAULT_FONT, FONT_KEYS } from './fonts'
 import { CARD_THEMES, DEFAULT_STATS, STAT_KEYS, STAT_LAYOUTS, type StatKey } from './stats'
 
 const color = z.string().transform((value, ctx) => {
@@ -44,6 +45,7 @@ export const cardSchema = z.object({
   languages: flag(true),
   footer: flag(true),
   theme: z.enum(CARD_THEMES, { error: 'theme must be dark or light' }).default('dark'),
+  font: z.enum(FONT_KEYS, { error: 'unknown font' }).default(DEFAULT_FONT),
   accent: color.optional(),
   bg: color.optional(),
   text: color.optional(),

@@ -3,6 +3,8 @@ import { Hono, type Context } from 'hono'
 import { z } from 'zod'
 
 import { getProfile } from '../lib/card/data'
+import { getFontFaces } from '../lib/card/font-embed'
+import { FONT_KEYS } from '../lib/card/fonts'
 import { renderCard, renderErrorCard } from '../lib/card/render'
 import { cardSchema, type CardOptions } from '../lib/card/schema'
 import { CARD_THEMES } from '../lib/card/stats'
@@ -49,6 +51,13 @@ export const card = new Hono()
     const cache = process.env.NODE_ENV === 'development' ? 'no-store' : CACHE[result.ok ? 'ok' : 'error']
     return c.json(result, 200, { 'Cache-Control': cache })
   })
+  // A card font's @font-face rules with the files inlined, so playground previews match the served card.
+  .get('/font/:font', zValidator('param', z.object({ font: z.enum(FONT_KEYS) })), async (c) => {
+    const css = await getFontFaces(c.req.valid('param').font)
+    // An empty result means Google Fonts was unreachable; don't let browsers keep it.
+    const cache = css ? 'public, max-age=86400, s-maxage=604800' : 'no-store'
+    return c.body(css, 200, { 'Content-Type': 'text/css; charset=utf-8', 'Cache-Control': cache })
+  })
   // GitHub profile card: /api/card/github/danpoj?stats=stars,prs&theme=light
   .get(
     '/github/:user',
@@ -57,8 +66,8 @@ export const card = new Hono()
     async (c) => {
       const { user } = c.req.valid('param')
       const options = c.req.valid('query')
-      const result = await getProfile(user.toLowerCase())
-      if (!result.ok) return svg(c, renderErrorCard(result.message, options, user), 'error')
-      return svg(c, renderCard(result.data, options), 'ok')
+      const [result, fontFaces] = await Promise.all([getProfile(user.toLowerCase()), getFontFaces(options.font)])
+      if (!result.ok) return svg(c, renderErrorCard(result.message, options, user, fontFaces), 'error')
+      return svg(c, renderCard(result.data, options, fontFaces), 'ok')
     }
   )

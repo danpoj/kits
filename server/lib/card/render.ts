@@ -2,12 +2,17 @@ import { SITE_HOST } from '@/lib/site'
 
 import { formatCount } from '../format'
 import type { Profile } from './data'
+import { DEFAULT_FONT, FONTS, type FontKey } from './fonts'
 import { pixelIcon } from './icons'
 import type { CardOptions } from './schema'
 import { STATS, type StatKey } from './stats'
 import { escapeXml, measureText } from './text'
 
-const SANS = `Inter,'Geist',-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`
+const FALLBACKS = {
+  'sans-serif': `-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif`,
+  serif: `Georgia,'Times New Roman',serif`,
+  monospace: `'SF Mono',ui-monospace,Menlo,Consolas,monospace`,
+}
 const MONO = `'Geist Mono','JetBrains Mono','SF Mono',ui-monospace,Menlo,Consolas,monospace`
 
 const PALETTES = {
@@ -27,12 +32,17 @@ const ICON_GAP = 6
 const r = (n: number) => Math.round(n * 100) / 100
 
 // ─── Text fitting ──────────────────────────────────────────────────────────────
-// SVG served through <img> can't measure text, so widths are estimated. The Verdana table
-// overestimates Inter by ~10%, which errs on the side of truncating a little early.
+// SVG served through <img> can't measure text, so widths are estimated: the main font's from the Verdana
+// table scaled to that font, which errs on the side of truncating a little early.
 
-const sansWidth = (text: string, size: number) => measureText(text, size) * 0.92
 /** Monospace glyphs are 0.6em, plus the letter spacing used on labels. */
 const monoWidth = (text: string, size: number, spacing = LETTER_SPACING) => [...text].length * size * (0.6 + spacing)
+
+/** Width of text in the card's main font. */
+function sansWidth(text: string, size: number, font: FontKey) {
+  const { width } = FONTS[font]
+  return width === 'mono' ? monoWidth(text, size, 0) : measureText(text, size) * width
+}
 
 function fit(text: string, max: number, width: (s: string) => number) {
   if (width(text) <= max) return text
@@ -102,7 +112,7 @@ function header(profile: Profile, o: CardOptions, width: number): Section {
     )
   }
 
-  const name = fit(profile.name || profile.login, textMax, (s) => sansWidth(s, 18))
+  const name = fit(profile.name || profile.login, textMax, (s) => sansWidth(s, 18, o.font))
   const sub = fit([`@${profile.login}`, profile.location].filter(Boolean).join(' · '), textMax, (s) =>
     monoWidth(s, 11, 0)
   )
@@ -134,7 +144,7 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
     let cell: string
     if (o.layout === 'inline') {
       // Label on the left, value pinned to the right edge; the label gives way when space runs out.
-      const valueWidth = sansWidth(value, 14) + (unit ? 5 + monoWidth(unit, 10) : 0)
+      const valueWidth = sansWidth(value, 14, o.font) + (unit ? 5 + monoWidth(unit, 10) : 0)
       const label = fit(STATS[key].label, room - iconRoom - valueWidth - 12, (s) => monoWidth(s, 10))
       cell =
         (o.icons ? statIcon(key, x + inset, y + 29) : '') +
@@ -249,7 +259,7 @@ function languages(profile: Profile, o: CardOptions, width: number, animate: boo
             cx + 16,
             cy,
             's fg lang',
-            fit(lang.name, nameMax, (s) => sansWidth(s, 12))
+            fit(lang.name, nameMax, (s) => sansWidth(s, 12, o.font))
           ) +
           text(cx + colWidth - 16, cy, 'm sb pct', pct, ' text-anchor="end"'),
         animate,
@@ -269,14 +279,16 @@ function footer(width: number): Section {
 
 // ─── Frame ─────────────────────────────────────────────────────────────────────
 
-function styles(o: CardOptions) {
+function styles(o: CardOptions, fontFaces: string) {
   const p = PALETTES[o.theme]
+  const font = FONTS[o.font]
   const vars = `svg{--bg:${o.bg ?? p.bg};--fg:${o.text ?? p.fg};--accent:${o.accent ?? o.text ?? p.fg};}`
   // Lines and muted text are derived from the foreground so custom colors stay coherent.
   const line = o.border ? `stroke:${o.border}` : 'stroke:var(--fg);stroke-opacity:.14'
   return [
+    fontFaces,
     vars,
-    `.s{font-family:${SANS}}.m{font-family:${MONO}}`,
+    `.s{font-family:'${font.family}',${FALLBACKS[font.fallback]};font-variant-ligatures:none}.m{font-family:${MONO}}`,
     `.fg{fill:var(--fg)}.mu{fill:var(--fg);fill-opacity:.62}.sb{fill:var(--fg);fill-opacity:.42}`,
     `.ln{${line};stroke-width:1;shape-rendering:crispEdges}`,
     `.bg{fill:var(--bg)}`,
@@ -297,7 +309,7 @@ function styles(o: CardOptions) {
   ].join('')
 }
 
-function frame(o: CardOptions, width: number, height: number, label: string, body: string) {
+function frame(o: CardOptions, width: number, height: number, label: string, body: string, fontFaces: string) {
   const hatch =
     '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
     '<line x1="0" y1="0" x2="0" y2="6" class="ln"/></pattern>'
@@ -307,7 +319,7 @@ function frame(o: CardOptions, width: number, height: number, label: string, bod
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}">`,
     `<title>${escapeXml(label)}</title>`,
-    `<style>${styles(o)}</style>`,
+    `<style>${styles(o, fontFaces)}</style>`,
     `<defs>${hatch}</defs>`,
     border,
     body,
@@ -327,7 +339,8 @@ function stack(sections: Section[], width: number) {
   return { svg: parts.join(''), height: Math.ceil(y) }
 }
 
-export function renderCard(profile: Profile, o: CardOptions) {
+/** `fontFaces` carries the main font inline (see `getFontFaces`); without it the card uses fallback fonts. */
+export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const width = o.width
   const animate = o.animate
   const sections: Section[] = [header(profile, o, width)]
@@ -339,16 +352,17 @@ export function renderCard(profile: Profile, o: CardOptions) {
   const { svg, height } = stack(sections, width)
   const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format).value}`)
   const label = [`${profile.name || profile.login} (@${profile.login})`, ...summary].join(', ')
-  return frame(o, width, height, label, svg)
+  return frame(o, width, height, label, svg, fontFaces)
 }
 
 /** A card-shaped error, so READMEs show the reason instead of a broken image. */
-export function renderErrorCard(message: string, o: Partial<CardOptions>, login?: string) {
+export function renderErrorCard(message: string, o: Partial<CardOptions>, login?: string, fontFaces = '') {
   const options = {
     theme: 'dark',
     width: 520,
     hideBorder: false,
     animate: false,
+    font: DEFAULT_FONT,
     ...o,
   } as CardOptions
   const width = options.width
@@ -359,7 +373,7 @@ export function renderErrorCard(message: string, o: Partial<CardOptions>, login?
       PAD,
       PAD + 50,
       's fg name',
-      fit(message, width - PAD * 2, (s) => sansWidth(s, 18))
+      fit(message, width - PAD * 2, (s) => sansWidth(s, 18, options.font))
     )
-  return frame(options, width, PAD * 2 + 56, `Error: ${message}`, body)
+  return frame(options, width, PAD * 2 + 56, `Error: ${message}`, body, fontFaces)
 }
