@@ -42,6 +42,13 @@ function invalidHook(
 const params = z.object({ user: z.string().regex(/^[a-z\d](?:[a-z\d]|-(?=[a-z\d])){0,38}$/i, 'invalid username') })
 
 export const card = new Hono()
+  // The card's data as JSON, so the playground can render previews in the browser without a round trip per tweak.
+  .get('/github/:user/data', zValidator('param', params), async (c) => {
+    const { user } = c.req.valid('param')
+    const result = await getProfile(user.toLowerCase())
+    const cache = process.env.NODE_ENV === 'development' ? 'no-store' : CACHE[result.ok ? 'ok' : 'error']
+    return c.json(result, 200, { 'Cache-Control': cache })
+  })
   // GitHub profile card: /api/card/github/danpoj?stats=stars,prs&theme=light
   .get(
     '/github/:user',

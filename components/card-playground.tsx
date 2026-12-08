@@ -1,9 +1,9 @@
 'use client'
 
-/* eslint-disable @next/next/no-img-element -- the card is an SVG served by our own API */
+/* eslint-disable @next/next/no-img-element -- the card is an SVG rendered in the browser */
 
 import { IconCheck, IconCopy, IconLayoutColumns, IconLayoutRows, IconRefresh, IconX } from '@tabler/icons-react'
-import { useDeferredValue, useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -20,6 +20,10 @@ import { Toggle } from '@/components/ui/toggle'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { SITE_URL } from '@/lib/site'
 import { cn } from '@/lib/utils'
+import { resolveColor } from '@/server/lib/card/colors'
+import type { Profile } from '@/server/lib/card/data'
+import { renderCard, renderErrorCard } from '@/server/lib/card/render'
+import type { CardOptions } from '@/server/lib/card/schema'
 import {
   CARD_THEMES,
   DEFAULT_STATS,
@@ -29,6 +33,7 @@ import {
   type StatKey,
   type StatLayout,
 } from '@/server/lib/card/stats'
+import type { GitHubResult } from '@/server/lib/github'
 
 /** The mono micro-type used for labels and controls across the page. Text is written in sentence case. */
 const MICRO = 'font-mono text-[10px] font-normal tracking-wide'
@@ -167,19 +172,40 @@ function parseOptions(search: string): Options {
   return o
 }
 
-/**
- * In dev the preview adds a per-page-load query param, so a reload always shows the card as the server
- * renders it now, never a copy the browser cached earlier. Embed URLs never carry it.
- */
-const PREVIEW_NONCE = process.env.NODE_ENV === 'development' ? `_dev=${Date.now()}` : ''
-const previewSrc = (path: string) => (PREVIEW_NONCE ? `${path}${path.includes('?') ? '&' : '?'}${PREVIEW_NONCE}` : path)
+/** The options the server would parse from this card's query, so the preview matches the embed. */
+function toCardOptions(o: Options): CardOptions {
+  const color = (v: string) => (v ? (resolveColor(v) ?? undefined) : undefined)
+  return {
+    stats: o.stats,
+    avatar: o.avatar,
+    graph: o.graph,
+    languages: o.languages,
+    footer: o.footer,
+    theme: o.theme,
+    accent: color(o.accent),
+    bg: color(o.bg),
+    text: color(o.text),
+    border: color(o.border),
+    hideBorder: o.hideBorder,
+    layout: o.layout,
+    cols: o.cols,
+    width: o.width,
+    format: o.format,
+    langs: o.langs,
+    animate: o.animate,
+  }
+}
+
+const svgSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
+
+type ProfileState = { user: string; result: GitHubResult<Profile> }
 
 export function CardPlayground() {
   const [options, setOptions] = useState(DEFAULTS)
   const [user, setUser] = useState(DEFAULTS.user)
   const [origin, setOrigin] = useState('')
-  // The card on screen. A new card replaces it only once it has loaded, so the preview never empties out.
-  const [shownPath, setShownPath] = useState('')
+  // The user's data, fetched once per user. Tweaks re-render it here, with no request to the server.
+  const [profile, setProfile] = useState<ProfileState | null>(null)
 
   const set = <K extends keyof Options>(key: K, value: Options[K]) => setOptions((o) => ({ ...o, [key]: value }))
 
@@ -202,19 +228,34 @@ export function CardPlayground() {
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
 
-  const path = useDeferredValue(buildPath(options))
+  const path = buildPath(options)
   const url = `${origin}${path}`
   const link = buildLink(options)
+  const login = userOf(options)
 
   useEffect(() => {
-    const next = new Image()
-    next.onload = next.onerror = () => setShownPath(path)
-    next.src = previewSrc(path)
-    // A newer tweak supersedes this one; don't let a slow response swap in a stale card.
+    let current = true
+    fetch(`/api/card/github/${encodeURIComponent(login)}/data`)
+      .then(async (res): Promise<GitHubResult<Profile>> => {
+        if (res.status === 400) return { ok: false, status: 400, message: 'invalid username' }
+        return (await res.json()) as GitHubResult<Profile>
+      })
+      .catch((): GitHubResult<Profile> => ({ ok: false, status: 502, message: 'network error' }))
+      // A newer user supersedes this one; don't let a slow response swap in a stale card.
+      .then((result) => current && setProfile({ user: login, result }))
     return () => {
-      next.onload = next.onerror = null
+      current = false
     }
-  }, [path])
+  }, [login])
+
+  // The card on screen keeps showing the last user's data until the new user's arrives.
+  const preview = useMemo(() => {
+    if (!profile) return null
+    const o = toCardOptions(options)
+    const { result, user } = profile
+    return svgSrc(result.ok ? renderCard(result.data, o) : renderErrorCard(result.message, o, user))
+  }, [profile, options])
+  const loading = profile?.user !== login
 
   function toggleStat(key: StatKey, checked: boolean) {
     setOptions((o) => ({
@@ -419,10 +460,8 @@ export function CardPlayground() {
                   'repeating-linear-gradient(45deg, color-mix(in oklch, var(--foreground) 5%, transparent) 0 1px, transparent 1px 8px)',
               }}
             >
-              {shownPath && (
-                <img src={previewSrc(shownPath)} alt={`GitHub card for ${options.user}`} className='max-w-full' />
-              )}
-              {shownPath !== path && (
+              {preview && <img src={preview} alt={`GitHub card for ${options.user}`} className='max-w-full' />}
+              {loading && (
                 <span className={cn(MICRO, 'absolute top-3 right-3 text-muted-foreground')}>Loading…</span>
               )}
             </div>
