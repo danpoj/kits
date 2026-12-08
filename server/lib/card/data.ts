@@ -271,8 +271,12 @@ type ProfileResponse = {
   } | null
 }
 
+/**
+ * Remote, so every serverless instance shares one cache: a cold instance reuses a profile another one
+ * already fetched instead of calling GitHub again. Entries reset on each deploy.
+ */
 export async function getProfile(login: string): Promise<GitHubResult<Profile>> {
-  'use cache'
+  'use cache: remote'
   const to = new Date()
   const from = new Date(to.getTime() - 365 * 24 * 60 * 60 * 1000)
 
