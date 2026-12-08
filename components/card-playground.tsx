@@ -59,6 +59,7 @@ type Options = {
   languages: boolean
   footer: boolean
   theme: CardTheme
+  icons: boolean
   layout: StatLayout
   cols: 1 | 2 | 3 | 4
   format: 'compact' | 'full'
@@ -80,6 +81,7 @@ const DEFAULTS: Options = {
   languages: true,
   footer: true,
   theme: 'dark',
+  icons: true,
   layout: 'stacked',
   cols: 3,
   format: 'compact',
@@ -114,6 +116,7 @@ function buildQuery(o: Options) {
   if (!same) q.set('stats', o.stats.join(','))
   for (const { key } of SECTIONS) if (o[key] !== DEFAULTS[key]) q.set(key, String(o[key]))
   if (o.theme !== DEFAULTS.theme) q.set('theme', o.theme)
+  if (!o.icons) q.set('icons', 'false')
   if (o.layout !== DEFAULTS.layout) q.set('layout', o.layout)
   if (o.cols !== DEFAULTS.cols) q.set('cols', String(o.cols))
   if (o.format !== DEFAULTS.format) q.set('format', o.format)
@@ -156,6 +159,7 @@ function parseOptions(search: string): Options {
   for (const { key } of SECTIONS) o[key] = bool(key) ?? o[key]
   o.hideBorder = bool('hideBorder') ?? o.hideBorder
   o.animate = bool('animate') ?? o.animate
+  o.icons = bool('icons') ?? o.icons
   const pick = <T extends string>(value: string | null, allowed: readonly T[], fallback: T) =>
     allowed.includes(value as T) ? (value as T) : fallback
   o.theme = pick(q.get('theme'), CARD_THEMES, o.theme)
@@ -190,6 +194,7 @@ function toCardOptions(o: Options): CardOptions {
     text: color(o.text),
     border: color(o.border),
     hideBorder: o.hideBorder,
+    icons: o.icons,
     layout: o.layout,
     cols: o.cols,
     width: o.width,
@@ -445,6 +450,9 @@ export function CardPlayground() {
               ))}
             </div>
             <div className='flex flex-wrap gap-2'>
+              <Chip pressed={options.icons} onPressedChange={(pressed) => set('icons', pressed)}>
+                Stat Icons
+              </Chip>
               <Chip pressed={!options.hideBorder} onPressedChange={(pressed) => set('hideBorder', !pressed)}>
                 Outer Border
               </Chip>

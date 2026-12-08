@@ -49,6 +49,7 @@ export const cardSchema = z.object({
   text: color.optional(),
   border: color.optional(),
   hideBorder: flag(false),
+  icons: flag(true),
   layout: z.enum(STAT_LAYOUTS, { error: 'layout must be stacked or inline' }).default('stacked'),
   cols: int(1, 4).default(3),
   width: int(400, 800).default(520),

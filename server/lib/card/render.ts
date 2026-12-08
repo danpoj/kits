@@ -2,6 +2,7 @@ import { SITE_HOST } from '@/lib/site'
 
 import { formatCount } from '../format'
 import type { Profile } from './data'
+import { pixelIcon } from './icons'
 import type { CardOptions } from './schema'
 import { STATS, type StatKey } from './stats'
 import { escapeXml, measureText } from './text'
@@ -18,6 +19,10 @@ const PAD = 24
 /** Row height per stat layout. */
 const STAT_HEIGHT = { stacked: 80, inline: 48 }
 const LETTER_SPACING = 0.02
+/** Stat icons are 7×7 pixel art drawn at 2px a pixel, then a gap before the label. */
+const ICON_PX = 2
+const ICON_SIZE = 7 * ICON_PX
+const ICON_GAP = 6
 
 const r = (n: number) => Math.round(n * 100) / 100
 
@@ -56,6 +61,11 @@ function hline(y: number, width: number) {
 
 function vline(x: number, y1: number, y2: number) {
   return `<line x1="${r(x) + 0.5}" y1="${r(y1)}" x2="${r(x) + 0.5}" y2="${r(y2)}" class="ln"/>`
+}
+
+/** A stat's pixel icon, vertically centred on a label whose baseline is at `baseline`. */
+function statIcon(key: StatKey, x: number, baseline: number) {
+  return `<g class="ic" shape-rendering="crispEdges">${pixelIcon(key, Math.round(x), baseline - 11, ICON_PX)}</g>`
 }
 
 /** Fade-in wrapper; `delay` staggers sections when animation is on. */
@@ -110,6 +120,7 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
   // Inline rows sit a little tighter to the cell edges than stacked cells.
   const inset = o.layout === 'inline' ? (narrow ? 12 : 18) : narrow ? 16 : PAD
   const room = cellWidth - inset * 2
+  const iconRoom = o.icons ? ICON_SIZE + ICON_GAP : 0
   const parts: string[] = []
 
   o.stats.forEach((key, i) => {
@@ -124,14 +135,16 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
     if (o.layout === 'inline') {
       // Label on the left, value pinned to the right edge; the label gives way when space runs out.
       const valueWidth = sansWidth(value, 14) + (unit ? 5 + monoWidth(unit, 10) : 0)
-      const label = fit(STATS[key].label, room - valueWidth - 12, (s) => monoWidth(s, 10))
+      const label = fit(STATS[key].label, room - iconRoom - valueWidth - 12, (s) => monoWidth(s, 10))
       cell =
-        statLabel(x + inset, y + 29, label) +
+        (o.icons ? statIcon(key, x + inset, y + 29) : '') +
+        statLabel(x + inset + iconRoom, y + 29, label) +
         `<text x="${r(x + cellWidth - inset)}" y="${y + 29}" class="s fg value-inline" text-anchor="end">${valueText}</text>`
     } else {
-      const label = fit(STATS[key].label, room, (s) => monoWidth(s, 10))
+      const label = fit(STATS[key].label, room - iconRoom, (s) => monoWidth(s, 10))
       cell =
-        statLabel(x + inset, y + 28, label) +
+        (o.icons ? statIcon(key, x + inset, y + 28) : '') +
+        statLabel(x + inset + iconRoom, y + 28, label) +
         `<text x="${r(x + inset)}" y="${y + 61}" class="s fg value">${valueText}</text>`
     }
     parts.push(group(cell, animate, 120 + i * 50))
@@ -267,6 +280,8 @@ function styles(o: CardOptions) {
     `.fg{fill:var(--fg)}.mu{fill:var(--fg);fill-opacity:.62}.sb{fill:var(--fg);fill-opacity:.42}`,
     `.ln{${line};stroke-width:1;shape-rendering:crispEdges}`,
     `.bg{fill:var(--bg)}`,
+    // Icons pick up the accent when one is set, otherwise they sit at the muted label color.
+    o.accent ? `.ic{fill:var(--accent)}` : `.ic{fill:var(--fg);opacity:.62}`,
     `.name{font-size:18px;font-weight:600;letter-spacing:-.01em}`,
     `.sub{font-size:11px}`,
     `.label{font-size:10px;letter-spacing:${LETTER_SPACING}em}`,
