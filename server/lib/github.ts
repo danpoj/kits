@@ -29,9 +29,9 @@ async function request<T>(path: string): Promise<GitHubResult<T>> {
   }
 }
 
-/** Successful results live for an hour; failures are retried after about a minute. */
+/** Successful results refresh daily and are kept up to a week; failures are retried after about a minute. */
 function setLifetime(result: GitHubResult<unknown>) {
-  if (result.ok) cacheLife('hours')
+  if (result.ok) cacheLife('days')
   else cacheLife('minutes')
 }
 

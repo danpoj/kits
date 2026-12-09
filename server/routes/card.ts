@@ -10,7 +10,7 @@ import { cardSchema, type CardOptions } from '../lib/card/schema'
 import { CARD_THEMES } from '../lib/card/stats'
 
 const CACHE = {
-  ok: 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400',
+  ok: 'public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800',
   error: 'public, max-age=300, s-maxage=300',
   invalid: 'no-store',
 } as const

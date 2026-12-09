@@ -358,7 +358,7 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
   )
   const { current, longest } = streaks(calendar)
 
-  cacheLife('hours')
+  cacheLife('days')
   return {
     ok: true,
     data: {
