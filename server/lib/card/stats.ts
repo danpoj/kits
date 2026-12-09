@@ -1,15 +1,15 @@
 // Shared by the API and the demo page, so keep this file free of server-only imports.
 
 export const STATS = {
-  contributions: { label: 'total contributions', description: 'Everything on the contribution graph' },
-  stars: { label: 'total stars', description: 'Stars on own public repos' },
-  commits: { label: 'total commits', description: 'Commits in the last year' },
-  prs: { label: 'total PRs', description: 'Pull requests opened, all time' },
-  issues: { label: 'total issues', description: 'Issues opened, all time' },
+  contributions: { label: 'contributions', description: 'Everything on the contribution graph' },
+  stars: { label: 'stars', description: 'Stars on own public repos' },
+  commits: { label: 'commits', description: 'Commits in the last year' },
+  prs: { label: 'PRs', description: 'Pull requests opened, all time' },
+  issues: { label: 'issues', description: 'Issues opened, all time' },
   longest: { label: 'longest streak', description: 'Longest streak in the last year' },
   joined: { label: 'joined', description: 'Year the account was created' },
-  reviews: { label: 'total reviews', description: 'Pull request reviews in the last year' },
-  forks: { label: 'total forks', description: 'Forks of own public repos' },
+  reviews: { label: 'reviews', description: 'Pull request reviews in the last year' },
+  forks: { label: 'forks', description: 'Forks of own public repos' },
   followers: { label: 'followers', description: 'Followers' },
   following: { label: 'following', description: 'Accounts followed' },
   repos: { label: 'public repos', description: 'Public repos owned' },
