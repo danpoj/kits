@@ -183,7 +183,7 @@ function buildQuery(o: Options) {
   return q.toString().replaceAll('%2C', ',')
 }
 
-const userOf = (o: Options) => o.user.trim() || 'octocat'
+const userOf = (o: Options) => o.user.trim() || 'torvalds'
 
 function buildPath(o: Options) {
   const query = buildQuery(o)
@@ -410,7 +410,7 @@ export function CardPlayground() {
                 onChange={(e) => setUser(e.target.value)}
                 spellCheck={false}
                 autoCapitalize='off'
-                placeholder='octocat'
+                placeholder='torvalds'
                 className='pl-0! font-mono'
               />
               <InputGroupAddon align='inline-end'>
