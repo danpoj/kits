@@ -8,7 +8,6 @@ export const STATS = {
   contribs: { label: 'contributed to', description: 'Repos contributed to in the last year' },
   merged: { label: 'merged PRs', description: 'Pull requests merged, all time' },
   reviews: { label: 'total reviews', description: 'Pull request reviews in the last year' },
-  contributions: { label: 'total contributions', description: 'Everything on the contribution graph' },
   forks: { label: 'total forks', description: 'Forks of own public repos' },
   followers: { label: 'followers', description: 'Followers' },
   following: { label: 'following', description: 'Accounts followed' },
