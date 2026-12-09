@@ -26,7 +26,11 @@ export type PetState = {
   /** Share of the way from this level to the next, 0–1; 1 at the top. */
   progress: number
   mood: PetMood
+  /** The month it is counting, as JAN, FEB, ... */
+  month: string
 }
+
+const MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 
 const DAY = 24 * 60 * 60 * 1000
 
@@ -48,7 +52,7 @@ export function petState(calendar: Profile['calendar'], now: Date): PetState {
   const idle = last ? Math.round((today - Date.parse(last.date)) / DAY) : Infinity
   const mood: PetMood = idle <= 1 ? 'happy' : idle <= 3 ? 'calm' : 'asleep'
 
-  return { stage, count, toNext: next ? next.min - count : null, progress, mood }
+  return { stage, count, toNext: next ? next.min - count : null, progress, mood, month: MONTHS[now.getUTCMonth()] }
 }
 
 // ─── Sprites ───────────────────────────────────────────────────────────────────
@@ -188,18 +192,21 @@ const FONT = 8
 /** Mono glyphs are 0.6em wide. */
 const textWidth = (text: string) => [...text].length * FONT * 0.6
 
-/** "Lv.3" and a bar of progress to the next level, centred on `cx` with its top at `y`. */
+/** "Lv.3", a bar of progress to the next level and the month ("JAN"), centred on `cx` with its top at `y`. */
 function levelBar(state: PetState, cx: number, y: number) {
   const label = `Lv.${state.stage + 1}`
   const barWidth = 16
-  const width = textWidth(label) + 3 + barWidth
+  const gap = 3
+  const width = textWidth(label) + gap + barWidth + gap + textWidth(state.month)
   const x = r(cx - width / 2)
-  const barX = r(x + textWidth(label) + 3)
+  const barX = r(x + textWidth(label) + gap)
+  const monthX = r(barX + barWidth + gap)
   const fill = Math.round(barWidth * state.progress)
   return (
     `<text x="${x}" y="${y + 6}" class="m pt-lv">${label}</text>` +
     `<rect x="${barX}" y="${y + 2}" width="${barWidth}" height="4" class="pt-track"/>` +
-    (fill ? `<rect x="${barX}" y="${y + 2}" width="${fill}" height="4" class="pt-fill"/>` : '')
+    (fill ? `<rect x="${barX}" y="${y + 2}" width="${fill}" height="4" class="pt-fill"/>` : '') +
+    `<text x="${monthX}" y="${y + 6}" class="m pt-lv pt-month">${state.month}</text>`
   )
 }
 
@@ -243,6 +250,33 @@ function random(seed: string) {
 /** Length of one step, in screen pixels. */
 const STEP = 3
 
+/** Shortest and longest hop between resting spots, in screen pixels. */
+const HOP = [6, 24] as const
+
+/**
+ * Resting spots between `min` and `max`: a short random walk of small hops, turning now and then and bouncing
+ * off the ends, then back toward the start in hops no longer, so the last leg of the loop is short too.
+ */
+function wander(rand: () => number, min: number, max: number) {
+  const hop = () => HOP[0] + rand() * (HOP[1] - HOP[0])
+  const clamp = (x: number) => Math.round(Math.min(Math.max(x, min), max))
+  const xs = [clamp(min + rand() * (max - min))]
+  let dir = rand() < 0.5 ? -1 : 1
+  for (let i = 0; i < 5; i++) {
+    if (rand() < 0.3) dir = -dir
+    const from = xs[xs.length - 1]
+    const d = hop()
+    if (from + dir * d < min || from + dir * d > max) dir = -dir
+    xs.push(clamp(from + dir * d))
+  }
+  let x = xs[xs.length - 1]
+  while (Math.abs(xs[0] - x) > HOP[1]) {
+    x = clamp(x + Math.sign(xs[0] - x) * hop())
+    xs.push(x)
+  }
+  return xs
+}
+
 /** Keyframes that switch a property between values at given times, held in between. */
 function switches(name: string, total: number, initial: string, changes: [time: number, value: string][]) {
   const at = (t: number) => `${r((t / total) * 100)}%`
@@ -250,16 +284,15 @@ function switches(name: string, total: number, initial: string, changes: [time: 
 }
 
 /**
-/**
  * Where the pet walks: from `left` to `right`, feet on `ground`, on a card `width` wide. Its level bar and
  * bubbles ride above it and may reach past the top of its section, over the one before.
  */
 export type PetLane = { left: number; right: number; ground: number; width: number }
 
 /**
- * The pet as SVG plus the keyframes that walk it left and right along its lane: it rests (and maybe says
- * something or puts its sunglasses on), steps to the next of a handful of spots, turning to face the way it
- * goes, and loops. A sleeping pet stays put.
+ * The pet as SVG plus the keyframes that walk it left and right along its lane: it rests and says something
+ * (maybe putting its sunglasses on), takes a short hop to the next of a handful of spots, turning to face the
+ * way it goes, and loops. A sleeping pet stays put.
  */
 export function drawPet(state: PetState, seed: string, lane: PetLane, animate: boolean) {
   const { width, ground } = lane
@@ -282,7 +315,7 @@ export function drawPet(state: PetState, seed: string, lane: PetLane, animate: b
   const barTop = -10
   const bubbleBottom = barTop - 2
   const room = Math.max(lane.right - lane.left - w, 0)
-  const spots = Array.from({ length: 6 }, () => ({ x: Math.round(lane.left + rand() * room), y: ground - h }))
+  const spots = wander(rand, lane.left, lane.left + room).map((x) => ({ x, y: ground - h }))
   const level = levelBar(state, w / 2, barTop)
 
   /** A bubble for a pet standing at `spot`, shifted to stay on the card. */
@@ -321,14 +354,17 @@ export function drawPet(state: PetState, seed: string, lane: PetLane, animate: b
     `<g class="pt-step pt-step-b" transform="translate(0 -${lift})">${drawFrame(frame(sprite.legs?.b), blink, wingClass)}</g></g>` +
     `</g>`
 
-  // Timeline: rest at a spot, maybe say something or put on sunglasses, step to the next, and loop.
+  // Timeline: rest at a spot, say something (maybe with sunglasses on), step to the next, and loop.
   const [restMin, restMax] = state.mood === 'happy' ? [2, 3.4] : [2.8, 4.6]
   const coolChance = state.stage === PET_STAGES.length - 1 ? 0.6 : 0.35
+  let said = ''
   const plan = spots.map((from, i) => {
     const to = spots[(i + 1) % spots.length]
     const steps = Math.max(Math.round(Math.hypot(to.x - from.x, to.y - from.y) / STEP), 1)
     const shades = cool && rand() < coolChance
-    const text = shades ? pick(COOL_PHRASES) : rand() < 0.7 ? pick() : null
+    // It says something at every stop, never the same line twice in a row.
+    const list = (shades ? COOL_PHRASES : phrases).filter((p) => p !== said)
+    const text = (said = pick(list))
     return { from, to, steps, walk: steps * pace, rest: restMin + rand() * (restMax - restMin), text, shades }
   })
   const total = plan.reduce((sum, l) => sum + l.rest + l.walk, 0)
@@ -364,15 +400,13 @@ export function drawPet(state: PetState, seed: string, lane: PetLane, animate: b
       wing.push([on - 0.3, 'opacity:0'], [on + 0.1, 'opacity:1'], [off, 'opacity:0'], [off + 0.35, 'opacity:1'])
       shades.push([on, 'opacity:1'], [off + 0.2, 'opacity:0'])
     }
-    if (leg.text) {
-      // Bubbles are drawn in the pet's frame at the spot it says them from, and only show while it rests there.
-      const from = t + (leg.shades ? 0.6 : 0.15)
-      bubbles.push(`<g class="pt-say pt-say-${i}">${say(leg.text, leg.from)}</g>`)
-      bubbleCss.push(
-        `.pt-say-${i}{animation:pt-say-${i} ${r(total)}s steps(1,end) infinite}` +
-          `@keyframes pt-say-${i}{0%{opacity:0}${pct(from)}{opacity:1}${pct(end - 0.1)}{opacity:0}}`
-      )
-    }
+    // Bubbles are drawn in the pet's frame at the spot it says them from, and only show while it rests there.
+    const from = t + (leg.shades ? 0.6 : 0.15)
+    bubbles.push(`<g class="pt-say pt-say-${i}">${say(leg.text, leg.from)}</g>`)
+    bubbleCss.push(
+      `.pt-say-${i}{animation:pt-say-${i} ${r(total)}s steps(1,end) infinite}` +
+        `@keyframes pt-say-${i}{0%{opacity:0}${pct(from)}{opacity:1}${pct(end - 0.1)}{opacity:0}}`
+    )
     t = end + leg.walk
   })
   move.push(`100%{transform:translate(${spots[0].x}px,${spots[0].y}px)}`)
@@ -403,7 +437,7 @@ export function drawPet(state: PetState, seed: string, lane: PetLane, animate: b
 
 export const PET_STYLES = [
   `.pt-shadow{fill:#000;fill-opacity:.2}`,
-  `.pt-lv{font-size:${FONT}px;font-weight:700;fill:var(--fg)}.pt-track{fill:var(--fg);fill-opacity:.18}.pt-fill{fill:#7bd389}`,
+  `.pt-lv{font-size:${FONT}px;font-weight:700;fill:var(--fg)}.pt-month{fill-opacity:.6}.pt-track{fill:var(--fg);fill-opacity:.18}.pt-fill{fill:#7bd389}`,
   `.pt-ol{fill:#3a3346}.pt-bub{fill:#ffffff}.pt-say-t{font-size:${FONT}px;font-weight:700;fill:#2b2236}`,
   `.pt-say,.pt-raise,.pt-shades{opacity:0}`,
   `@keyframes pt-step{0%{opacity:1}50%{opacity:0}}`,
