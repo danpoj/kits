@@ -100,7 +100,7 @@ const DEFAULTS: Options = {
   graph: true,
   rhythm: true,
   languages: true,
-  pet: false,
+  pet: true,
   footer: true,
   theme: 'dark',
   font: DEFAULT_FONT,

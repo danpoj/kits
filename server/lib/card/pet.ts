@@ -146,7 +146,7 @@ const PHRASES = [
 const COOL_PHRASES = ['cool.', 'deal with it', 'too bright', 'b-)']
 
 /** Screen pixels per sprite pixel. */
-const PX = 3
+const PX = 2
 
 const r = (n: number) => Math.round(n * 100) / 100
 
@@ -241,7 +241,7 @@ function random(seed: string) {
 }
 
 /** Length of one step, in screen pixels. */
-const STEP = 4
+const STEP = 3
 
 /** Keyframes that switch a property between values at given times, held in between. */
 function switches(name: string, total: number, initial: string, changes: [time: number, value: string][]) {
@@ -309,7 +309,7 @@ export function drawPet(state: PetState, seed: string, width: number, height: nu
   const overlays = cool
     ? `<g class="pt-raise">${pixels(sprite.raise!).wing}</g><g class="pt-shades">${pixels(sprite.shades!).body}</g>`
     : ''
-  const lift = sprite.legs ? 1 : 3
+  const lift = sprite.legs ? 1 : PX
   const pace = state.mood === 'happy' ? 0.18 : 0.28
   const figure =
     `<g class="pt-face">` +
