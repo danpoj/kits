@@ -26,6 +26,9 @@ export const STAT_KEYS = Object.keys(STATS) as StatKey[]
 
 export const DEFAULT_STATS: StatKey[] = ['contributions', 'stars', 'commits', 'prs', 'issues', 'longest', 'joined']
 
+/** Longest header note, in characters. */
+export const NOTE_MAX = 200
+
 export const CARD_THEMES = ['dark', 'light'] as const
 export type CardTheme = (typeof CARD_THEMES)[number]
 

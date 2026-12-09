@@ -2,7 +2,7 @@ import { z } from 'zod'
 
 import { resolveColor } from './colors'
 import { DEFAULT_FONT, FONT_KEYS } from './fonts'
-import { CARD_THEMES, DEFAULT_STATS, STAT_KEYS, STAT_LAYOUTS, type StatKey } from './stats'
+import { CARD_THEMES, DEFAULT_STATS, NOTE_MAX, STAT_KEYS, STAT_LAYOUTS, type StatKey } from './stats'
 
 const color = z.string().transform((value, ctx) => {
   const resolved = resolveColor(value)
@@ -40,6 +40,13 @@ const statList = z
 
 export const cardSchema = z.object({
   stats: statList.optional().transform((v) => v ?? DEFAULT_STATS),
+  /** Free text on the right of the header; empty means none. */
+  note: z
+    .string()
+    .trim()
+    .max(NOTE_MAX, { error: `note must be at most ${NOTE_MAX} characters` })
+    .optional()
+    .transform((v) => v || undefined),
   avatar: flag(true),
   graph: flag(true),
   rhythm: flag(true),

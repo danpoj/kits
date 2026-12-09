@@ -23,6 +23,7 @@ import {
   InputGroupButton,
   InputGroupInput,
   InputGroupText,
+  InputGroupTextarea,
 } from '@/components/ui/input-group'
 import { Slider } from '@/components/ui/slider'
 import { Toggle } from '@/components/ui/toggle'
@@ -37,6 +38,7 @@ import type { CardOptions } from '@/server/lib/card/schema'
 import {
   CARD_THEMES,
   DEFAULT_STATS,
+  NOTE_MAX,
   STAT_KEYS,
   STATS,
   type CardTheme,
@@ -67,6 +69,7 @@ const STAT_ROW = [
 type Options = {
   user: string
   stats: StatKey[]
+  note: string
   avatar: boolean
   graph: boolean
   rhythm: boolean
@@ -91,6 +94,7 @@ type Options = {
 const DEFAULTS: Options = {
   user: 'torvalds',
   stats: DEFAULT_STATS,
+  note: '',
   avatar: true,
   graph: true,
   rhythm: true,
@@ -163,6 +167,7 @@ function buildQuery(o: Options) {
   const q = new URLSearchParams()
   const same = o.stats.length === DEFAULT_STATS.length && o.stats.every((s, i) => s === DEFAULT_STATS[i])
   if (!same) q.set('stats', o.stats.join(','))
+  if (o.note.trim()) q.set('note', o.note.trim())
   for (const { key } of SECTIONS) if (o[key] !== DEFAULTS[key]) q.set(key, String(o[key]))
   if (o.theme !== DEFAULTS.theme) q.set('theme', o.theme)
   if (o.font !== DEFAULTS.font) q.set('font', o.font)
@@ -202,6 +207,7 @@ function parseOptions(search: string): Options {
   if (user) o.user = user
   const stats = q.get('stats')
   if (stats !== null) o.stats = stats.split(',').filter((s): s is StatKey => STAT_KEYS.includes(s as StatKey))
+  o.note = (q.get('note') ?? '').trim().slice(0, NOTE_MAX)
   const bool = (key: string) => {
     const v = q.get(key)
     return v === 'true' || v === '1' ? true : v === 'false' || v === '0' ? false : undefined
@@ -235,6 +241,7 @@ function toCardOptions(o: Options): CardOptions {
   const color = (v: string) => (v ? (resolveColor(v) ?? undefined) : undefined)
   return {
     stats: o.stats,
+    note: o.note.trim() || undefined,
     avatar: o.avatar,
     graph: o.graph,
     rhythm: o.rhythm,
@@ -290,6 +297,8 @@ type ProfileState = { user: string; result: GitHubResult<Profile> }
 export function CardPlayground() {
   const [options, setOptions] = useState(DEFAULTS)
   const [user, setUser] = useState(DEFAULTS.user)
+  // The header text as typed; the card catches up once typing pauses, so it isn't re-rendered per keystroke.
+  const [note, setNote] = useState(DEFAULTS.note)
   const [origin, setOrigin] = useState('')
   // The user's data, fetched once per user. Tweaks re-render it here, with no request to the server.
   const [profile, setProfile] = useState<ProfileState | null>(null)
@@ -311,6 +320,7 @@ export function CardPlayground() {
       const shared = parseOptions(window.location.search)
       setOptions(shared)
       setUser(shared.user)
+      setNote(shared.note)
     }
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
@@ -327,6 +337,11 @@ export function CardPlayground() {
     }, 300)
     return () => clearTimeout(timer)
   }, [origin, options])
+
+  useEffect(() => {
+    const timer = setTimeout(() => setOptions((o) => (o.note === note ? o : { ...o, note })), 300)
+    return () => clearTimeout(timer)
+  }, [note])
 
   const path = buildPath(options)
   const url = `${origin}${path}`
@@ -473,6 +488,19 @@ export function CardPlayground() {
         </Panel>
 
         <Panel title='Sections' index='03'>
+          <Control label='Header Text' value={`${note.length}/${NOTE_MAX}`} htmlFor='card-note'>
+            <InputGroup>
+              <InputGroupTextarea
+                id='card-note'
+                value={note}
+                maxLength={NOTE_MAX}
+                rows={3}
+                onChange={(e) => setNote(e.target.value)}
+                placeholder='Shown on the right of the header'
+                className='font-mono'
+              />
+            </InputGroup>
+          </Control>
           <div className='flex flex-wrap gap-2'>
             {SECTIONS.map(({ key, label }) => (
               <Chip key={key} pressed={options[key]} onPressedChange={(pressed) => set(key, pressed)}>
@@ -579,7 +607,12 @@ export function CardPlayground() {
             title='Preview'
             index='06'
             aside={
-              <TextButton onClick={() => setOptions({ ...DEFAULTS, user: options.user })}>
+              <TextButton
+                onClick={() => {
+                  setOptions({ ...DEFAULTS, user: options.user })
+                  setNote(DEFAULTS.note)
+                }}
+              >
                 <IconRefresh data-icon='inline-start' /> Reset
               </TextButton>
             }

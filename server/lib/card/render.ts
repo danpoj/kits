@@ -28,6 +28,11 @@ const LETTER_SPACING = 0.02
 const ICON_PX = 2
 const ICON_SIZE = 7 * ICON_PX
 const ICON_GAP = 6
+/** Header note: font size, line height, the narrowest it gets, and the gap to the name beside it. */
+const NOTE_SIZE = 13
+const NOTE_LINE = 18
+const NOTE_MIN = 140
+const NOTE_GAP = 24
 
 const r = (n: number) => Math.round(n * 100) / 100
 
@@ -49,6 +54,35 @@ function fit(text: string, max: number, width: (s: string) => number) {
   const chars = [...text]
   while (chars.length > 1 && width(chars.join('') + '…') > max) chars.pop()
   return chars.join('').trimEnd() + '…'
+}
+
+/**
+ * Breaks text into lines no wider than `max`: at spaces where it can, inside a word only when the word
+ * alone is too wide. Line breaks in the text are kept.
+ */
+function wrap(text: string, max: number, width: (s: string) => number) {
+  const lines: string[] = []
+  for (const paragraph of text.split('\n')) {
+    let line = ''
+    for (const word of paragraph.split(/\s+/).filter(Boolean)) {
+      const joined = line ? `${line} ${word}` : word
+      if (width(joined) <= max) {
+        line = joined
+        continue
+      }
+      if (line) lines.push(line)
+      line = ''
+      for (const char of word) {
+        if (line && width(line + char) > max) {
+          lines.push(line)
+          line = ''
+        }
+        line += char
+      }
+    }
+    lines.push(line)
+  }
+  return lines
 }
 
 // ─── Pieces ────────────────────────────────────────────────────────────────────
@@ -102,7 +136,19 @@ type Section = { svg: string; height: number }
 function header(profile: Profile, o: CardOptions, width: number): Section {
   const avatarSize = 48
   const textX = o.avatar && profile.avatar ? PAD + avatarSize + 16 : PAD
-  const textMax = width - textX - PAD
+  const room = width - textX - PAD
+  const fullName = profile.name || profile.login
+  const fullSub = [`@${profile.login}`, profile.location].filter(Boolean).join(' · ')
+
+  // The note takes all the room the name and handle leave on the right, wrapping onto as many lines as
+  // it needs. Only a very long name gives up width, so the note keeps at least NOTE_MIN.
+  let textMax = room
+  let noteLines: string[] = []
+  if (o.note) {
+    const left = Math.max(sansWidth(fullName, 18, o.font), monoWidth(fullSub, 11, 0))
+    textMax = Math.min(left, room - NOTE_MIN - NOTE_GAP)
+    noteLines = wrap(o.note, room - textMax - NOTE_GAP, (s) => sansWidth(s, NOTE_SIZE, o.font))
+  }
 
   const parts: string[] = []
   if (o.avatar && profile.avatar) {
@@ -112,13 +158,22 @@ function header(profile: Profile, o: CardOptions, width: number): Section {
     )
   }
 
-  const name = fit(profile.name || profile.login, textMax, (s) => sansWidth(s, 18, o.font))
-  const sub = fit([`@${profile.login}`, profile.location].filter(Boolean).join(' · '), textMax, (s) =>
-    monoWidth(s, 11, 0)
-  )
+  const name = fit(fullName, textMax, (s) => sansWidth(s, 18, o.font))
+  const sub = fit(fullSub, textMax, (s) => monoWidth(s, 11, 0))
   parts.push(text(textX, PAD + 21, 's fg name', name), text(textX, PAD + 41, 'm mu sub', sub))
 
-  return { svg: parts.join(''), height: PAD + avatarSize + PAD }
+  // Centred on the avatar while it fits beside it; taller notes start at the top and grow the header.
+  let bottom = PAD + avatarSize
+  if (noteLines.length) {
+    const spread = (noteLines.length - 1) * NOTE_LINE
+    const first = Math.max(PAD + 12, PAD + avatarSize / 2 + 4.5 - spread / 2)
+    noteLines.forEach((line, i) =>
+      parts.push(text(width - PAD, first + i * NOTE_LINE, 's mu note', line, ' text-anchor="end"'))
+    )
+    bottom = Math.max(bottom, first + spread + 4)
+  }
+
+  return { svg: parts.join(''), height: bottom + PAD }
 }
 
 function statGrid(profile: Profile, o: CardOptions, width: number, animate: boolean): Section {
@@ -386,7 +441,7 @@ function styles(o: CardOptions, fontFaces: string) {
     // Icons pick up the accent when one is set, otherwise they sit at the muted label color.
     o.accent ? `.ic{fill:var(--accent)}` : `.ic{fill:var(--fg);opacity:.62}`,
     `.name{font-size:18px;font-weight:600;letter-spacing:-.01em}`,
-    `.sub{font-size:11px}`,
+    `.sub{font-size:11px}.note{font-size:${NOTE_SIZE}px}`,
     `.label{font-size:10px;letter-spacing:${LETTER_SPACING}em}`,
     `.value{font-size:26px;font-weight:500;letter-spacing:-.025em;font-variant-numeric:tabular-nums}`,
     `.value-inline{font-size:14px;font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums}`,
