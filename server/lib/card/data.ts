@@ -21,10 +21,8 @@ export type Profile = {
     forks: number
     commits: number
     prs: number
-    merged: number
     reviews: number
     issues: number
-    contribs: number
     contributions: number
     followers: number
     following: number
@@ -54,11 +52,10 @@ type RepoPage = {
 }
 
 /*
- * The profile is fetched as four queries sent at once. GitHub gives one GraphQL query about ten seconds
+ * The profile is fetched as three queries sent at once. GitHub gives one GraphQL query about ten seconds
  * and resolves its fields one after another, so their times add up: for busy accounts the contribution
- * calendar, repositoriesContributedTo and the repo list each take several seconds, and asking for them
- * in one query times out (502/504) while the split queries finish in parallel. Don't merge them back to
- * save rate-limit points.
+ * calendar and the repo list each take several seconds, and asking for everything in one query times out
+ * (502/504) while the split queries finish in parallel. Don't merge them back to save rate-limit points.
  */
 
 const PROFILE_QUERY = /* GraphQL */ `
@@ -79,9 +76,6 @@ const PROFILE_QUERY = /* GraphQL */ `
         totalCount
       }
       pullRequests {
-        totalCount
-      }
-      mergedPullRequests: pullRequests(states: MERGED) {
         totalCount
       }
       issues {
@@ -116,16 +110,6 @@ const CONTRIBUTIONS_QUERY = /* GraphQL */ `
             }
           }
         }
-      }
-    }
-  }
-`
-
-const CONTRIBUTED_TO_QUERY = /* GraphQL */ `
-  query ($login: String!) {
-    user(login: $login) {
-      repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
-        totalCount
       }
     }
   }
@@ -278,7 +262,6 @@ type ProfileResponse = {
     following: { totalCount: number }
     organizations: { totalCount: number }
     pullRequests: { totalCount: number }
-    mergedPullRequests: { totalCount: number }
     issues: { totalCount: number }
     repositoryDiscussions: { totalCount: number }
     repositoryDiscussionComments: { totalCount: number }
@@ -299,8 +282,6 @@ type ContributionsResponse = {
   } | null
 }
 
-type ContributedToResponse = { user: { repositoriesContributedTo: { totalCount: number } } | null }
-
 type ReposResponse = { user: { repositories: RepoPage } | null }
 
 /**
@@ -314,23 +295,21 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
 
   // None of these depend on each other, so they all go out at once. Fine-grained tokens can't read
   // gists over GraphQL, so that one count comes from REST.
-  const [profile, contributions, contributedTo, topRepos, rest] = await Promise.all([
+  const [profile, contributions, topRepos, rest] = await Promise.all([
     graphql<ProfileResponse>(PROFILE_QUERY, { login }),
     graphql<ContributionsResponse>(CONTRIBUTIONS_QUERY, { login, from: from.toISOString(), to: to.toISOString() }),
-    graphql<ContributedToResponse>(CONTRIBUTED_TO_QUERY, { login }),
     graphql<ReposResponse>(TOP_REPOS_QUERY, { login }),
     getUser(login),
   ])
-  const failed = [profile, contributions, contributedTo, topRepos].find((result) => !result.ok)
+  const failed = [profile, contributions, topRepos].find((result) => !result.ok)
   if (failed) {
     cacheLife('minutes')
     return failed
   }
   const user = profile.ok ? profile.data.user : null
   const collection = contributions.ok ? contributions.data.user?.contributionsCollection : undefined
-  const contributedCount = contributedTo.ok ? contributedTo.data.user?.repositoriesContributedTo.totalCount : undefined
   const firstPage = topRepos.ok ? topRepos.data.user?.repositories : undefined
-  if (!user || !collection || contributedCount === undefined || !firstPage) {
+  if (!user || !collection || !firstPage) {
     cacheLife('minutes')
     return { ok: false, status: 404, message: 'user not found' }
   }
@@ -368,10 +347,8 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
         forks: repos.reduce((sum, r) => sum + r.forkCount, 0),
         commits: collection.totalCommitContributions,
         prs: user.pullRequests.totalCount,
-        merged: user.mergedPullRequests.totalCount,
         reviews: collection.totalPullRequestReviewContributions,
         issues: user.issues.totalCount,
-        contribs: contributedCount,
         contributions: collection.contributionCalendar.totalContributions,
         followers: user.followers.totalCount,
         following: user.following.totalCount,
