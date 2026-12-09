@@ -75,7 +75,6 @@ type Options = {
   rhythm: boolean
   languages: boolean
   pet: boolean
-  footer: boolean
   theme: CardTheme
   font: FontKey
   icons: boolean
@@ -101,7 +100,6 @@ const DEFAULTS: Options = {
   rhythm: true,
   languages: true,
   pet: true,
-  footer: true,
   theme: 'dark',
   font: DEFAULT_FONT,
   icons: true,
@@ -124,7 +122,6 @@ const SECTIONS = [
   { key: 'rhythm', label: 'Weekly Rhythm' },
   { key: 'languages', label: 'Top Languages' },
   { key: 'pet', label: 'Pixel Pet' },
-  { key: 'footer', label: 'Footer' },
 ] as const
 
 const COLORS = [
@@ -250,7 +247,6 @@ function toCardOptions(o: Options): CardOptions {
     rhythm: o.rhythm,
     languages: o.languages,
     pet: o.pet,
-    footer: o.footer,
     theme: o.theme,
     font: o.font,
     accent: color(o.accent),

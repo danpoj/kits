@@ -53,7 +53,6 @@ export const cardSchema = z.object({
   languages: flag(true),
   /** A pixel pet that roams the header and grows with this month's contributions. */
   pet: flag(true),
-  footer: flag(true),
   theme: z.enum(CARD_THEMES, { error: 'theme must be dark or light' }).default('dark'),
   font: z.enum(FONT_KEYS, { error: 'unknown font' }).default(DEFAULT_FONT),
   accent: color.optional(),
