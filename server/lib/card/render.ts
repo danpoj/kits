@@ -119,11 +119,9 @@ function group(content: string, animate: boolean, delay: number) {
 }
 
 function formatStat(key: StatKey, profile: Profile, format: CardOptions['format']) {
-  if (key === 'joined') return { value: String(new Date(profile.createdAt).getUTCFullYear()) }
+  if (key === 'joined') return String(new Date(profile.createdAt).getUTCFullYear())
   const n = profile.stats[key]
-  const value = format === 'compact' ? formatCount(n) : n.toLocaleString('en-US')
-  if (key === 'streak' || key === 'longest') return { value, unit: n === 1 ? 'day' : 'days' }
-  return { value }
+  return format === 'compact' ? formatCount(n) : n.toLocaleString('en-US')
 }
 
 /** `cols` is a maximum: fewer stats than columns share the row instead of leaving cells empty. */
@@ -191,26 +189,23 @@ function statGrid(profile: Profile, o: CardOptions, width: number, animate: bool
   o.stats.forEach((key, i) => {
     const x = (i % cols) * cellWidth
     const y = Math.floor(i / cols) * height
-    const { value, unit } = formatStat(key, profile, o.format)
-    const valueText = unit
-      ? `<tspan>${escapeXml(value)}</tspan><tspan class="m sb unit" dx="5">${unit}</tspan>`
-      : escapeXml(value)
+    const value = formatStat(key, profile, o.format)
 
     let cell: string
     if (o.layout === 'inline') {
       // Label on the left, value pinned to the right edge; the label gives way when space runs out.
-      const valueWidth = sansWidth(value, 14, o.font) + (unit ? 5 + monoWidth(unit, 10) : 0)
+      const valueWidth = sansWidth(value, 14, o.font)
       const label = fit(STATS[key].label, room - iconRoom - valueWidth - 12, (s) => monoWidth(s, 10))
       cell =
         (o.icons ? statIcon(key, x + inset, y + 29) : '') +
         statLabel(x + inset + iconRoom, y + 29, label) +
-        `<text x="${r(x + cellWidth - inset)}" y="${y + 29}" class="s fg value-inline" text-anchor="end">${valueText}</text>`
+        `<text x="${r(x + cellWidth - inset)}" y="${y + 29}" class="s fg value-inline" text-anchor="end">${escapeXml(value)}</text>`
     } else {
       const label = fit(STATS[key].label, room - iconRoom, (s) => monoWidth(s, 10))
       cell =
         (o.icons ? statIcon(key, x + inset, y + 28) : '') +
         statLabel(x + inset + iconRoom, y + 28, label) +
-        `<text x="${r(x + inset)}" y="${y + 61}" class="s fg value">${valueText}</text>`
+        `<text x="${r(x + inset)}" y="${y + 61}" class="s fg value">${escapeXml(value)}</text>`
     }
     parts.push(group(cell, animate, 120 + i * 50))
   })
@@ -445,7 +440,6 @@ function styles(o: CardOptions, fontFaces: string) {
     `.label{font-size:10px;letter-spacing:${LETTER_SPACING}em}`,
     `.value{font-size:26px;font-weight:500;letter-spacing:-.025em;font-variant-numeric:tabular-nums}`,
     `.value-inline{font-size:14px;font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums}`,
-    `.unit{font-size:10px;font-weight:400;letter-spacing:${LETTER_SPACING}em}`,
     `.month{font-size:9px;letter-spacing:${LETTER_SPACING}em}.foot{font-size:9px;letter-spacing:${LETTER_SPACING}em}`,
     `.lang{font-size:12px}.pct{font-size:10px;font-variant-numeric:tabular-nums}`,
     `.l0{fill:var(--fg);fill-opacity:.07}.l1{fill:var(--accent);fill-opacity:.28}.l2{fill:var(--accent);fill-opacity:.5}.l3{fill:var(--accent);fill-opacity:.75}.l4{fill:var(--accent)}`,
@@ -498,7 +492,7 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   if (o.footer) sections.push(footer(width))
 
   const { svg, height } = stack(sections, width)
-  const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format).value}`)
+  const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
   const label = [`${profile.name || profile.login} (@${profile.login})`, ...summary].join(', ')
   return frame(o, width, height, label, svg, fontFaces)
 }
