@@ -4,6 +4,7 @@ import { formatCount } from '../format'
 import type { Profile } from './data'
 import { DEFAULT_FONT, FONTS, type FontKey } from './fonts'
 import { pixelIcon } from './icons'
+import { drawPet, PET_STYLES, petState } from './pet'
 import type { CardOptions } from './schema'
 import { STATS, type StatKey } from './stats'
 import { escapeXml, measureText } from './text'
@@ -420,7 +421,7 @@ function footer(width: number): Section {
 
 // ─── Frame ─────────────────────────────────────────────────────────────────────
 
-function styles(o: CardOptions, fontFaces: string) {
+function styles(o: CardOptions, fontFaces: string, extra: string) {
   const p = PALETTES[o.theme]
   const font = FONTS[o.font]
   const vars = `svg{--bg:${o.bg ?? p.bg};--fg:${o.text ?? p.fg};--accent:${o.accent ?? o.text ?? p.fg};}`
@@ -447,10 +448,20 @@ function styles(o: CardOptions, fontFaces: string) {
     `.grow{transform-box:fill-box;transform-origin:left;animation:grow .9s cubic-bezier(.2,.7,.2,1) .3s both}@keyframes grow{from{transform:scaleX(0)}}`,
     `.rise{transform-box:fill-box;transform-origin:bottom;animation:rise .7s cubic-bezier(.2,.7,.2,1) both}@keyframes rise{from{transform:scaleY(0)}}`,
     `@media (prefers-reduced-motion:reduce){.a,.grow,.rise{animation:none}}`,
+    extra,
   ].join('')
 }
 
-function frame(o: CardOptions, width: number, height: number, label: string, body: string, fontFaces: string) {
+/** `css` adds rules for this card alone, such as the pet's path. */
+function frame(
+  o: CardOptions,
+  width: number,
+  height: number,
+  label: string,
+  body: string,
+  fontFaces: string,
+  css = ''
+) {
   const hatch =
     '<pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">' +
     '<line x1="0" y1="0" x2="0" y2="6" class="ln"/></pattern>'
@@ -460,7 +471,7 @@ function frame(o: CardOptions, width: number, height: number, label: string, bod
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeXml(label)}">`,
     `<title>${escapeXml(label)}</title>`,
-    `<style>${styles(o, fontFaces)}</style>`,
+    `<style>${styles(o, fontFaces, css)}</style>`,
     `<defs>${hatch}</defs>`,
     border,
     body,
@@ -484,7 +495,15 @@ function stack(sections: Section[], width: number) {
 export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const width = o.width
   const animate = o.animate
-  const sections: Section[] = [header(profile, o, width)]
+  const head = header(profile, o, width)
+  // The pet roams the header, over the avatar and the text.
+  let css = ''
+  if (o.pet && profile.calendar.length) {
+    const pet = drawPet(petState(profile.calendar, new Date()), profile.login, width, head.height, animate)
+    head.svg += pet.svg
+    css = PET_STYLES + pet.css
+  }
+  const sections: Section[] = [head]
   if (o.stats.length) sections.push(statGrid(profile, o, width, animate))
   if (o.graph && profile.calendar.length) sections.push(graph(profile, o, width, animate))
   if (o.rhythm && profile.calendar.length) sections.push(rhythm(profile, o, width, animate))
@@ -494,7 +513,7 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const { svg, height } = stack(sections, width)
   const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
   const label = [`${profile.name || profile.login} (@${profile.login})`, ...summary].join(', ')
-  return frame(o, width, height, label, svg, fontFaces)
+  return frame(o, width, height, label, svg, fontFaces, css)
 }
 
 /** A card-shaped error, so READMEs show the reason instead of a broken image. */
