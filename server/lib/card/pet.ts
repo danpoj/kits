@@ -2,8 +2,8 @@ import type { Profile } from './data'
 import { escapeXml } from './text'
 
 // ─── Pixel pet ─────────────────────────────────────────────────────────────────
-// A chunky little duck that roams the card's header and grows with the month's contributions, starting over
-// as an egg on the 1st. It walks in pixel steps, shows its level over its head, now and then says something,
+// A chunky little duck that lives in the card's footer and grows with the month's contributions, starting over
+// as an egg on the 1st. It walks the footer in pixel steps with its level over its head, now and then says something,
 // and once it has wings it sometimes lifts one to slip on a pair of sunglasses.
 
 /** Levels from egg to the coolest duck; `min` is the month's contributions needed to reach each. */
@@ -146,7 +146,7 @@ const PHRASES = [
 const COOL_PHRASES = ['cool.', 'deal with it', 'too bright', 'b-)']
 
 /** Screen pixels per sprite pixel. */
-const PX = 2
+const PX = 1.5
 
 const r = (n: number) => Math.round(n * 100) / 100
 
@@ -250,11 +250,19 @@ function switches(name: string, total: number, initial: string, changes: [time: 
 }
 
 /**
- * The pet as SVG plus the keyframes that walk it around a `width` × `height` box: it rests (and maybe says
+/**
+ * Where the pet walks: from `left` to `right`, feet on `ground`, on a card `width` wide. Its level bar and
+ * bubbles ride above it and may reach past the top of its section, over the one before.
+ */
+export type PetLane = { left: number; right: number; ground: number; width: number }
+
+/**
+ * The pet as SVG plus the keyframes that walk it left and right along its lane: it rests (and maybe says
  * something or puts its sunglasses on), steps to the next of a handful of spots, turning to face the way it
  * goes, and loops. A sleeping pet stays put.
  */
-export function drawPet(state: PetState, seed: string, width: number, height: number, animate: boolean) {
+export function drawPet(state: PetState, seed: string, lane: PetLane, animate: boolean) {
+  const { width, ground } = lane
   const sprite = SPRITES[state.stage]
   const asleep = state.mood === 'asleep' && state.stage > 0
   const rand = random(seed)
@@ -270,16 +278,12 @@ export function drawPet(state: PetState, seed: string, width: number, height: nu
   const blink = animate && !asleep && state.stage > 0
   const cool = animate && !asleep && !!sprite.raise
 
-  // The level bar and a speech bubble ride above the pet, so spots leave room for them under the top edge.
+  // The level bar and a speech bubble ride above the pet; every spot stands on the same line.
   const barTop = -10
   const bubbleBottom = barTop - 2
-  const above = -bubbleBottom + BUBBLE_HEIGHT + 2
-  const margin = 4
-  const room = { x: Math.max(width - w - margin * 2, 0), y: Math.max(height - h - margin - above, 0) }
-  const spots = Array.from({ length: 6 }, () => ({
-    x: Math.round(margin + rand() * room.x),
-    y: Math.round(above + rand() * room.y),
-  }))
+  const room = Math.max(lane.right - lane.left - w, 0)
+  const spots = Array.from({ length: 6 }, () => ({ x: Math.round(lane.left + rand() * room), y: ground - h }))
+  const level = levelBar(state, w / 2, barTop)
 
   /** A bubble for a pet standing at `spot`, shifted to stay on the card. */
   const say = (text: string, spot: { x: number }) => {
@@ -289,13 +293,12 @@ export function drawPet(state: PetState, seed: string, width: number, height: nu
   }
 
   const shadow = `<rect x="${r(w * 0.15)}" y="${h - 2}" width="${r(w * 0.7)}" height="3" class="pt-shadow"/>`
-  const level = levelBar(state, w / 2, barTop)
   const name = `${PET_STAGES[state.stage].name}, level ${state.stage + 1}: ${state.count} ${state.count === 1 ? 'contribution' : 'contributions'} this month`
   const title = `<title>${escapeXml(name)}</title>`
 
   if (!animate || asleep) {
-    // A sleeping pet settles at the bottom middle, clear of the name on the left and the note on the right.
-    const spot = asleep ? { x: Math.round((width - w) / 2), y: Math.round(height - h - margin) } : spots[0]
+    // A sleeping pet settles in the middle of its lane.
+    const spot = asleep ? { x: Math.round((lane.left + lane.right - w) / 2), y: ground - h } : spots[0]
     const figure = `<g class="${asleep && animate ? 'pt-breathe' : ''}">${drawFrame(still, false, '')}</g>`
     const svg =
       `<g transform="translate(${spot.x} ${spot.y})" shape-rendering="crispEdges">${title}${shadow}${figure}${level}` +

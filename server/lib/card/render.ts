@@ -419,6 +419,20 @@ function footer(width: number): Section {
   return { svg: text(width - PAD, 23, 'm sb foot', SITE_HOST, ' text-anchor="end"'), height: 36 }
 }
 
+/**
+ * The footer with the pet walking along it, left of the credit (or across the whole card when the footer is off).
+ * Returns the section and the pet's per-card CSS.
+ */
+function petFooter(profile: Profile, width: number, credit: boolean, animate: boolean) {
+  const ground = 30
+  const right = credit ? width - PAD - monoWidth(SITE_HOST, 9) - 16 : width - PAD
+  const lane = { left: PAD, right, ground, width }
+  const pet = drawPet(petState(profile.calendar, new Date()), profile.login, lane, animate)
+  // The credit sits on the pet's ground line.
+  const host = credit ? text(width - PAD, ground - 2, 'm sb foot', SITE_HOST, ' text-anchor="end"') : ''
+  return { section: { svg: host + pet.svg, height: ground + 10 }, css: PET_STYLES + pet.css }
+}
+
 // ─── Frame ─────────────────────────────────────────────────────────────────────
 
 function styles(o: CardOptions, fontFaces: string, extra: string) {
@@ -495,20 +509,17 @@ function stack(sections: Section[], width: number) {
 export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const width = o.width
   const animate = o.animate
-  const head = header(profile, o, width)
-  // The pet roams the header, over the avatar and the text.
-  let css = ''
-  if (o.pet && profile.calendar.length) {
-    const pet = drawPet(petState(profile.calendar, new Date()), profile.login, width, head.height, animate)
-    head.svg += pet.svg
-    css = PET_STYLES + pet.css
-  }
-  const sections: Section[] = [head]
+  const sections: Section[] = [header(profile, o, width)]
   if (o.stats.length) sections.push(statGrid(profile, o, width, animate))
   if (o.graph && profile.calendar.length) sections.push(graph(profile, o, width, animate))
   if (o.rhythm && profile.calendar.length) sections.push(rhythm(profile, o, width, animate))
   if (o.languages && profile.languages.length) sections.push(languages(profile, o, width, animate))
-  if (o.footer) sections.push(footer(width))
+  let css = ''
+  if (o.pet && profile.calendar.length) {
+    const pet = petFooter(profile, width, o.footer, animate)
+    sections.push(pet.section)
+    css = pet.css
+  } else if (o.footer) sections.push(footer(width))
 
   const { svg, height } = stack(sections, width)
   const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
