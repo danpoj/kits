@@ -37,9 +37,8 @@ function setLifetime(result: GitHubResult<unknown>) {
 
 export async function getUser(user: string) {
   'use cache'
-  const result = await request<{ followers: number; public_repos: number; public_gists: number }>(`/users/${user}`)
+  const result = await request<{ public_gists: number }>(`/users/${user}`)
   setLifetime(result)
   if (!result.ok) return result
-  const { followers, public_repos, public_gists } = result.data
-  return { ok: true as const, data: { followers, publicRepos: public_repos, publicGists: public_gists } }
+  return { ok: true as const, data: { publicGists: result.data.public_gists } }
 }

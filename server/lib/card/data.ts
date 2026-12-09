@@ -14,11 +14,8 @@ export type Profile = {
   login: string
   name: string | null
   location: string | null
-  company: string | null
   avatar: string | null
   createdAt: string
-  /** When this snapshot was taken (results are cached). */
-  fetchedAt: string
   stats: {
     stars: number
     forks: number
@@ -57,18 +54,17 @@ type RepoPage = {
 }
 
 /*
- * The profile is fetched as four queries sent at once. GitHub gives one GraphQL query about ten seconds;
- * for busy accounts the contribution calendar and repositoriesContributedTo each take several seconds,
- * so asking for everything in one query times out (502/504) while the split queries finish in parallel.
+ * The profile is fetched as two queries sent at once. Each query costs one rate-limit point however much
+ * it asks for, but GitHub gives one query about ten seconds: for busy accounts the repo list with its
+ * languages takes several seconds on its own, so it goes out by itself next to everything else.
  */
 
 const PROFILE_QUERY = /* GraphQL */ `
-  query ($login: String!) {
+  query ($login: String!, $from: DateTime!, $to: DateTime!) {
     user(login: $login) {
       login
       name
       location
-      company
       createdAt
       avatarUrl(size: 160)
       followers {
@@ -98,13 +94,9 @@ const PROFILE_QUERY = /* GraphQL */ `
       publicRepos: repositories(ownerAffiliations: OWNER, privacy: PUBLIC) {
         totalCount
       }
-    }
-  }
-`
-
-const CONTRIBUTIONS_QUERY = /* GraphQL */ `
-  query ($login: String!, $from: DateTime!, $to: DateTime!) {
-    user(login: $login) {
+      repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
+        totalCount
+      }
       contributionsCollection(from: $from, to: $to) {
         totalCommitContributions
         totalPullRequestReviewContributions
@@ -118,16 +110,6 @@ const CONTRIBUTIONS_QUERY = /* GraphQL */ `
             }
           }
         }
-      }
-    }
-  }
-`
-
-const CONTRIBUTED_TO_QUERY = /* GraphQL */ `
-  query ($login: String!) {
-    user(login: $login) {
-      repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
-        totalCount
       }
     }
   }
@@ -274,7 +256,6 @@ type ProfileResponse = {
     login: string
     name: string | null
     location: string | null
-    company: string | null
     createdAt: string
     avatarUrl: string
     followers: { totalCount: number }
@@ -286,11 +267,7 @@ type ProfileResponse = {
     repositoryDiscussions: { totalCount: number }
     repositoryDiscussionComments: { totalCount: number }
     publicRepos: { totalCount: number }
-  } | null
-}
-
-type ContributionsResponse = {
-  user: {
+    repositoriesContributedTo: { totalCount: number }
     contributionsCollection: {
       totalCommitContributions: number
       totalPullRequestReviewContributions: number
@@ -301,8 +278,6 @@ type ContributionsResponse = {
     }
   } | null
 }
-
-type ContributedToResponse = { user: { repositoriesContributedTo: { totalCount: number } } | null }
 
 type ReposResponse = { user: { repositories: RepoPage } | null }
 
@@ -315,26 +290,21 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
   const to = new Date()
   const from = new Date(to.getTime() - 365 * 24 * 60 * 60 * 1000)
 
-  const variables = { login }
   // None of these depend on each other, so they all go out at once. Fine-grained tokens can't read
   // gists over GraphQL, so that one count comes from REST.
-  const [profile, contributions, contributedTo, topRepos, rest] = await Promise.all([
-    graphql<ProfileResponse>(PROFILE_QUERY, variables),
-    graphql<ContributionsResponse>(CONTRIBUTIONS_QUERY, { login, from: from.toISOString(), to: to.toISOString() }),
-    graphql<ContributedToResponse>(CONTRIBUTED_TO_QUERY, variables),
-    graphql<ReposResponse>(TOP_REPOS_QUERY, variables),
+  const [profile, topRepos, rest] = await Promise.all([
+    graphql<ProfileResponse>(PROFILE_QUERY, { login, from: from.toISOString(), to: to.toISOString() }),
+    graphql<ReposResponse>(TOP_REPOS_QUERY, { login }),
     getUser(login),
   ])
-  const failed = [profile, contributions, contributedTo, topRepos].find((result) => !result.ok)
+  const failed = [profile, topRepos].find((result) => !result.ok)
   if (failed) {
     cacheLife('minutes')
     return failed
   }
   const user = profile.ok ? profile.data.user : null
-  const collection = contributions.ok ? contributions.data.user?.contributionsCollection : undefined
-  const contributedCount = contributedTo.ok ? contributedTo.data.user?.repositoriesContributedTo.totalCount : undefined
   const firstPage = topRepos.ok ? topRepos.data.user?.repositories : undefined
-  if (!user || !collection || contributedCount === undefined || !firstPage) {
+  if (!user || !firstPage) {
     cacheLife('minutes')
     return { ok: false, status: 404, message: 'user not found' }
   }
@@ -349,7 +319,7 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
     page = next.data.user.repositories.pageInfo
   }
 
-  const calendar = collection.contributionCalendar.weeks.flatMap((week) =>
+  const calendar = user.contributionsCollection.contributionCalendar.weeks.flatMap((week) =>
     week.contributionDays.map((day) => ({
       date: day.date,
       count: day.contributionCount,
@@ -365,20 +335,18 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
       login: user.login,
       name: user.name,
       location: user.location,
-      company: user.company,
       avatar: await inlineImage(user.avatarUrl),
       createdAt: user.createdAt,
-      fetchedAt: to.toISOString(),
       stats: {
         stars: repos.reduce((sum, r) => sum + r.stargazerCount, 0),
         forks: repos.reduce((sum, r) => sum + r.forkCount, 0),
-        commits: collection.totalCommitContributions,
+        commits: user.contributionsCollection.totalCommitContributions,
         prs: user.pullRequests.totalCount,
         merged: user.mergedPullRequests.totalCount,
-        reviews: collection.totalPullRequestReviewContributions,
+        reviews: user.contributionsCollection.totalPullRequestReviewContributions,
         issues: user.issues.totalCount,
-        contribs: contributedCount,
-        contributions: collection.contributionCalendar.totalContributions,
+        contribs: user.repositoriesContributedTo.totalCount,
+        contributions: user.contributionsCollection.contributionCalendar.totalContributions,
         followers: user.followers.totalCount,
         following: user.following.totalCount,
         repos: user.publicRepos.totalCount,
