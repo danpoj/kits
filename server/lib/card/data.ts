@@ -54,13 +54,15 @@ type RepoPage = {
 }
 
 /*
- * The profile is fetched as two queries sent at once. Each query costs one rate-limit point however much
- * it asks for, but GitHub gives one query about ten seconds: for busy accounts the repo list with its
- * languages takes several seconds on its own, so it goes out by itself next to everything else.
+ * The profile is fetched as four queries sent at once. GitHub gives one GraphQL query about ten seconds
+ * and resolves its fields one after another, so their times add up: for busy accounts the contribution
+ * calendar, repositoriesContributedTo and the repo list each take several seconds, and asking for them
+ * in one query times out (502/504) while the split queries finish in parallel. Don't merge them back to
+ * save rate-limit points.
  */
 
 const PROFILE_QUERY = /* GraphQL */ `
-  query ($login: String!, $from: DateTime!, $to: DateTime!) {
+  query ($login: String!) {
     user(login: $login) {
       login
       name
@@ -94,9 +96,13 @@ const PROFILE_QUERY = /* GraphQL */ `
       publicRepos: repositories(ownerAffiliations: OWNER, privacy: PUBLIC) {
         totalCount
       }
-      repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
-        totalCount
-      }
+    }
+  }
+`
+
+const CONTRIBUTIONS_QUERY = /* GraphQL */ `
+  query ($login: String!, $from: DateTime!, $to: DateTime!) {
+    user(login: $login) {
       contributionsCollection(from: $from, to: $to) {
         totalCommitContributions
         totalPullRequestReviewContributions
@@ -110,6 +116,16 @@ const PROFILE_QUERY = /* GraphQL */ `
             }
           }
         }
+      }
+    }
+  }
+`
+
+const CONTRIBUTED_TO_QUERY = /* GraphQL */ `
+  query ($login: String!) {
+    user(login: $login) {
+      repositoriesContributedTo(first: 1, contributionTypes: [COMMIT, ISSUE, PULL_REQUEST, REPOSITORY]) {
+        totalCount
       }
     }
   }
@@ -267,7 +283,11 @@ type ProfileResponse = {
     repositoryDiscussions: { totalCount: number }
     repositoryDiscussionComments: { totalCount: number }
     publicRepos: { totalCount: number }
-    repositoriesContributedTo: { totalCount: number }
+  } | null
+}
+
+type ContributionsResponse = {
+  user: {
     contributionsCollection: {
       totalCommitContributions: number
       totalPullRequestReviewContributions: number
@@ -278,6 +298,8 @@ type ProfileResponse = {
     }
   } | null
 }
+
+type ContributedToResponse = { user: { repositoriesContributedTo: { totalCount: number } } | null }
 
 type ReposResponse = { user: { repositories: RepoPage } | null }
 
@@ -292,19 +314,23 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
 
   // None of these depend on each other, so they all go out at once. Fine-grained tokens can't read
   // gists over GraphQL, so that one count comes from REST.
-  const [profile, topRepos, rest] = await Promise.all([
-    graphql<ProfileResponse>(PROFILE_QUERY, { login, from: from.toISOString(), to: to.toISOString() }),
+  const [profile, contributions, contributedTo, topRepos, rest] = await Promise.all([
+    graphql<ProfileResponse>(PROFILE_QUERY, { login }),
+    graphql<ContributionsResponse>(CONTRIBUTIONS_QUERY, { login, from: from.toISOString(), to: to.toISOString() }),
+    graphql<ContributedToResponse>(CONTRIBUTED_TO_QUERY, { login }),
     graphql<ReposResponse>(TOP_REPOS_QUERY, { login }),
     getUser(login),
   ])
-  const failed = [profile, topRepos].find((result) => !result.ok)
+  const failed = [profile, contributions, contributedTo, topRepos].find((result) => !result.ok)
   if (failed) {
     cacheLife('minutes')
     return failed
   }
   const user = profile.ok ? profile.data.user : null
+  const collection = contributions.ok ? contributions.data.user?.contributionsCollection : undefined
+  const contributedCount = contributedTo.ok ? contributedTo.data.user?.repositoriesContributedTo.totalCount : undefined
   const firstPage = topRepos.ok ? topRepos.data.user?.repositories : undefined
-  if (!user || !firstPage) {
+  if (!user || !collection || contributedCount === undefined || !firstPage) {
     cacheLife('minutes')
     return { ok: false, status: 404, message: 'user not found' }
   }
@@ -319,7 +345,7 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
     page = next.data.user.repositories.pageInfo
   }
 
-  const calendar = user.contributionsCollection.contributionCalendar.weeks.flatMap((week) =>
+  const calendar = collection.contributionCalendar.weeks.flatMap((week) =>
     week.contributionDays.map((day) => ({
       date: day.date,
       count: day.contributionCount,
@@ -340,13 +366,13 @@ export async function getProfile(login: string): Promise<GitHubResult<Profile>> 
       stats: {
         stars: repos.reduce((sum, r) => sum + r.stargazerCount, 0),
         forks: repos.reduce((sum, r) => sum + r.forkCount, 0),
-        commits: user.contributionsCollection.totalCommitContributions,
+        commits: collection.totalCommitContributions,
         prs: user.pullRequests.totalCount,
         merged: user.mergedPullRequests.totalCount,
-        reviews: user.contributionsCollection.totalPullRequestReviewContributions,
+        reviews: collection.totalPullRequestReviewContributions,
         issues: user.issues.totalCount,
-        contribs: user.repositoriesContributedTo.totalCount,
-        contributions: user.contributionsCollection.contributionCalendar.totalContributions,
+        contribs: contributedCount,
+        contributions: collection.contributionCalendar.totalContributions,
         followers: user.followers.totalCount,
         following: user.following.totalCount,
         repos: user.publicRepos.totalCount,
