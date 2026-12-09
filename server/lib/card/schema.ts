@@ -56,7 +56,7 @@ export const cardSchema = z.object({
   layout: z.enum(STAT_LAYOUTS, { error: 'layout must be stacked or inline' }).default('stacked'),
   cols: int(1, 4).default(3),
   width: int(400, 800).default(520),
-  format: z.enum(['compact', 'full'], { error: 'format must be compact or full' }).default('compact'),
+  format: z.enum(['full', 'compact'], { error: 'format must be full or compact' }).default('full'),
   langs: int(2, 10).default(6),
   animate: flag(true),
 })

@@ -101,7 +101,7 @@ const DEFAULTS: Options = {
   icons: true,
   layout: 'stacked',
   cols: 3,
-  format: 'compact',
+  format: 'full',
   width: 520,
   langs: 6,
   accent: '',
@@ -521,8 +521,8 @@ export function CardPlayground() {
               <Control label='Numbers'>
                 <Segmented
                   value={options.format}
-                  options={['compact', 'full']}
-                  labels={{ compact: '84k', full: '84,213' }}
+                  options={['full', 'compact']}
+                  labels={{ full: '84,213', compact: '84k' }}
                   onChange={(v) => set('format', v as Options['format'])}
                 />
               </Control>
