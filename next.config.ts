@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   partialPrefetching: true,
   reactStrictMode: false,
   devIndicators: false,
+  // The card playground used to live at /card; keep old README links working.
+  async redirects() {
+    return [{ source: '/card', destination: '/', permanent: true }]
+  },
 }
 
 export default nextConfig

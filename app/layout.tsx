@@ -21,7 +21,7 @@ export default function RootLayout({
     <html
       lang='en'
       suppressHydrationWarning
-      className={cn(fontSans.variable, fontMono.variable, 'font-sans', 'overscroll-none')}
+      className={cn(fontSans.variable, fontMono.variable, 'font-sans text-lg', 'overscroll-none')}
     >
       <body>
         <ThemeProvider>

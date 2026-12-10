@@ -123,6 +123,17 @@
   body {
     @apply bg-background text-foreground;
     }
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-color: var(--foreground);
+    mask-image: url("/grid.svg");
+    mask-size: 100px 100px;
+    mask-repeat: repeat;
+    }
   button:not(:disabled), [role="button"]:not(:disabled) {
     cursor: pointer;
     }

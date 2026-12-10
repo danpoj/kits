@@ -1,16 +1,14 @@
 'use client'
 
+import { IconBrandGithub, IconMoon, IconSun } from '@tabler/icons-react'
 import Link from 'next/link'
-import { usePathname } from 'next/navigation'
+import { useTheme } from 'next-themes'
 
 import { Logo } from '@/components/logo'
-import { cn } from '@/lib/utils'
-
-/** Tools listed on the right of the header. Add new ones here. */
-const links = [{ href: '/card', label: 'Card' }]
+import { Button } from '@/components/ui/button'
 
 export function SiteNav() {
-  const pathname = usePathname()
+  const { resolvedTheme, setTheme } = useTheme()
 
   return (
     <div className='flex h-12 items-center justify-between gap-6'>
@@ -25,24 +23,27 @@ export function SiteNav() {
           KITS
         </Link>
       </div>
-      <nav className='flex items-center gap-6'>
-        {links.map((link) => {
-          const active = pathname === link.href || pathname.startsWith(`${link.href}/`)
-          return (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={active ? 'page' : undefined}
-              className={cn(
-                'text-sm text-muted-foreground transition-colors hover:text-foreground',
-                active && 'text-foreground'
-              )}
-            >
-              {link.label}
-            </Link>
-          )
-        })}
-      </nav>
+      <div className='flex items-center gap-1'>
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          nativeButton={false}
+          render={<a href='https://github.com/danpoj/kits' target='_blank' rel='noreferrer' />}
+          aria-label='Source on GitHub'
+        >
+          <IconBrandGithub />
+        </Button>
+        <Button
+          variant='ghost'
+          size='icon-sm'
+          onClick={() => setTheme(resolvedTheme === 'dark' ? 'light' : 'dark')}
+          aria-label='Toggle theme'
+        >
+          {/* Both icons render so the server markup matches; CSS picks one by theme. */}
+          <IconSun className='hidden dark:block' />
+          <IconMoon className='dark:hidden' />
+        </Button>
+      </div>
     </div>
   )
 }
