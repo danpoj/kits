@@ -13,7 +13,7 @@ export function SiteNav() {
   return (
     <div className='flex h-12 items-center justify-between gap-6'>
       <div className='flex items-center gap-2.5'>
-        <a href='https://github.com/danpoj' target='_blank' rel='noreferrer' aria-label='danpoj on GitHub'>
+        <a href='https://danpoj.site/' target='_blank' rel='noreferrer' aria-label='danpoj.site'>
           <Logo className='size-[18px]' />
         </a>
         <span aria-hidden className='text-lg font-light text-muted-foreground/60'>
