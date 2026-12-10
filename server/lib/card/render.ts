@@ -507,7 +507,8 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   const width = o.width
   const animate = o.animate
   const sections: Section[] = [header(profile, o, width)]
-  if (o.stats.length) sections.push(statGrid(profile, o, width, animate))
+  const stats = o.statGrid ? o.stats : []
+  if (stats.length) sections.push(statGrid(profile, o, width, animate))
   if (o.graph && profile.calendar.length) sections.push(graph(profile, o, width, animate))
   if (o.rhythm && profile.calendar.length) sections.push(rhythm(profile, o, width, animate))
   if (o.languages && profile.languages.length) sections.push(languages(profile, o, width, animate))
@@ -519,7 +520,7 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   } else sections.push(footer(width))
 
   const { svg, height } = stack(sections, width)
-  const summary = o.stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
+  const summary = stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
   const label = [`${profile.name || profile.login} (@${profile.login})`, ...summary].join(', ')
   return frame(o, width, height, label, svg, fontFaces, css)
 }

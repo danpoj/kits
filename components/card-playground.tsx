@@ -48,8 +48,8 @@ import {
 import type { GitHubResult } from '@/server/lib/github'
 
 /** The mono micro-type used for labels and controls across the page. Text is written in sentence case. */
-const MICRO = 'font-mono text-[10px] font-normal tracking-wide'
-const CONTROL = 'font-mono text-[11px] font-normal'
+const MICRO = 'text-xs font-normal tracking-wide'
+const CONTROL = 'text-xs font-normal'
 
 /**
  * Stat rows read like toggle chips: a faint foreground tint on hover, a stronger one plus a 35% foreground border
@@ -70,6 +70,7 @@ type Options = {
   user: string
   stats: StatKey[]
   note: string
+  statGrid: boolean
   avatar: boolean
   graph: boolean
   rhythm: boolean
@@ -95,6 +96,7 @@ const DEFAULTS: Options = {
   user: 'torvalds',
   stats: DEFAULT_STATS,
   note: '',
+  statGrid: true,
   avatar: true,
   graph: true,
   rhythm: true,
@@ -116,12 +118,14 @@ const DEFAULTS: Options = {
   animate: true,
 }
 
+/** Card parts that turn on and off, and the panel whose chips toggle them. */
 const SECTIONS = [
-  { key: 'avatar', label: 'Avatar' },
-  { key: 'graph', label: 'Contribution Graph' },
-  { key: 'rhythm', label: 'Weekly Rhythm' },
-  { key: 'languages', label: 'Top Languages' },
-  { key: 'pet', label: 'Pixel Pet' },
+  { key: 'statGrid', label: 'Stats', panel: 'sections' },
+  { key: 'avatar', label: 'Avatar', panel: 'appearance' },
+  { key: 'graph', label: 'Contribution Graph', panel: 'sections' },
+  { key: 'rhythm', label: 'Weekly Rhythm', panel: 'sections' },
+  { key: 'languages', label: 'Top Languages', panel: 'sections' },
+  { key: 'pet', label: 'Pixel Pet', panel: 'appearance' },
 ] as const
 
 const COLORS = [
@@ -193,7 +197,7 @@ function buildPath(o: Options) {
 /** The playground's own path and query for this card; `parseOptions` reads it back. */
 function buildPlaygroundPath(o: Options) {
   const query = buildQuery(o)
-  return `/card?user=${encodeURIComponent(userOf(o))}${query ? `&${query}` : ''}`
+  return `/?user=${encodeURIComponent(userOf(o))}${query ? `&${query}` : ''}`
 }
 
 /** The playground preloaded with this card, so README visitors who click it can make their own. */
@@ -242,6 +246,7 @@ function toCardOptions(o: Options): CardOptions {
   return {
     stats: o.stats,
     note: o.note.trim() || undefined,
+    statGrid: o.statGrid,
     avatar: o.avatar,
     graph: o.graph,
     rhythm: o.rhythm,
@@ -402,7 +407,7 @@ export function CardPlayground() {
           <form onSubmit={applyUser}>
             <InputGroup className='h-10'>
               <InputGroupAddon>
-                <InputGroupText className='font-mono'>github.com/</InputGroupText>
+                <InputGroupText>github.com/</InputGroupText>
               </InputGroupAddon>
               <InputGroupInput
                 aria-label='GitHub username'
@@ -411,7 +416,7 @@ export function CardPlayground() {
                 spellCheck={false}
                 autoCapitalize='off'
                 placeholder='torvalds'
-                className='pl-0! font-mono'
+                className='pl-0!'
               />
               <InputGroupAddon align='inline-end'>
                 <InputGroupButton
@@ -431,20 +436,7 @@ export function CardPlayground() {
           </form>
         </Panel>
 
-        <Panel
-          title='Stats'
-          index='02'
-          aside={
-            <div className='flex'>
-              <TextButton onClick={() => set('stats', [...STAT_KEYS])}>All</TextButton>
-              <TextButton onClick={() => set('stats', [])}>None</TextButton>
-              <TextButton onClick={() => set('stats', DEFAULT_STATS)}>Default</TextButton>
-            </div>
-          }
-        >
-          <p className='-mt-1 mb-3 text-xs text-muted-foreground'>
-            Checked stats appear on the card in the order you check them.
-          </p>
+        <Panel title='Stats' index='02'>
           <div className='grid grid-cols-1 gap-px border bg-border sm:grid-cols-2'>
             {STAT_KEYS.map((key) => {
               const order = options.stats.indexOf(key)
@@ -454,7 +446,7 @@ export function CardPlayground() {
                   key={key}
                   htmlFor={`stat-${key}`}
                   title={STATS[key].description}
-                  className={cn('w-full border-0', STAT_ROW)}
+                  className={cn('w-full border-0 has-[>[data-slot=field]]:border-0', STAT_ROW)}
                 >
                   <Field orientation='horizontal' className='items-center gap-3 px-3! py-2.5!'>
                     <Checkbox
@@ -475,7 +467,7 @@ export function CardPlayground() {
                       </FieldTitle>
                       <FieldDescription className='truncate text-[11px]'>{STATS[key].description}</FieldDescription>
                     </FieldContent>
-                    <span className='w-4 shrink-0 text-right font-mono text-[10px] text-muted-foreground tabular-nums'>
+                    <span className='w-4 shrink-0 text-right text-[10px] text-muted-foreground tabular-nums'>
                       {checked ? String(order + 1).padStart(2, '0') : ''}
                     </span>
                   </Field>
@@ -488,39 +480,45 @@ export function CardPlayground() {
         </Panel>
 
         <Panel title='Sections' index='03'>
-          <Control label='Header Text' value={`${note.length}/${NOTE_MAX}`} htmlFor='card-note'>
-            <InputGroup>
-              <InputGroupTextarea
-                id='card-note'
-                value={note}
-                maxLength={NOTE_MAX}
-                rows={3}
-                onChange={(e) => setNote(e.target.value)}
-                placeholder='Shown on the right of the header'
-                className='font-mono'
-              />
-            </InputGroup>
-          </Control>
           <div className='flex flex-wrap gap-2'>
-            {SECTIONS.map(({ key, label }) => (
+            {SECTIONS.filter((s) => s.panel === 'sections').map(({ key, label }) => (
               <Chip key={key} pressed={options[key]} onPressedChange={(pressed) => set(key, pressed)}>
                 {label}
               </Chip>
             ))}
           </div>
-          {options.languages && (
-            <SliderControl
-              label='Languages Shown'
-              min={2}
-              max={10}
-              value={options.langs}
-              onChange={(value) => set('langs', value)}
-            />
-          )}
         </Panel>
 
         <Panel title='Appearance' index='04'>
           <FieldGroup className='gap-5'>
+            <div className='flex flex-wrap gap-2'>
+              {SECTIONS.filter((s) => s.panel === 'appearance').map(({ key, label }) => (
+                <Chip key={key} pressed={options[key]} onPressedChange={(pressed) => set(key, pressed)}>
+                  {label}
+                </Chip>
+              ))}
+              <Chip pressed={options.icons} onPressedChange={(pressed) => set('icons', pressed)}>
+                Stat Icons
+              </Chip>
+              <Chip pressed={!options.hideBorder} onPressedChange={(pressed) => set('hideBorder', !pressed)}>
+                Outer Border
+              </Chip>
+              <Chip pressed={options.animate} onPressedChange={(pressed) => set('animate', pressed)}>
+                Animation
+              </Chip>
+            </div>
+            <Control label='Header Text' value={`${note.length}/${NOTE_MAX}`} htmlFor='card-note'>
+              <InputGroup>
+                <InputGroupTextarea
+                  id='card-note'
+                  value={note}
+                  maxLength={NOTE_MAX}
+                  rows={3}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder='Shown on the right of the header'
+                />
+              </InputGroup>
+            </Control>
             <div className='grid gap-5 sm:grid-cols-2'>
               <Control label='Theme'>
                 <Segmented value={options.theme} options={CARD_THEMES} onChange={(v) => set('theme', v as CardTheme)} />
@@ -564,6 +562,15 @@ export function CardPlayground() {
               format={(value) => `${value}px`}
               onChange={(value) => set('width', value)}
             />
+            {options.languages && (
+              <SliderControl
+                label='Languages Shown'
+                min={2}
+                max={10}
+                value={options.langs}
+                onChange={(value) => set('langs', value)}
+              />
+            )}
             <div className='flex flex-col gap-2'>
               <div className='flex items-center justify-between'>
                 <span className={cn(MICRO, 'text-muted-foreground')}>Colors</span>
@@ -582,17 +589,6 @@ export function CardPlayground() {
                   />
                 ))}
               </div>
-            </div>
-            <div className='flex flex-wrap gap-2'>
-              <Chip pressed={options.icons} onPressedChange={(pressed) => set('icons', pressed)}>
-                Stat Icons
-              </Chip>
-              <Chip pressed={!options.hideBorder} onPressedChange={(pressed) => set('hideBorder', !pressed)}>
-                Outer Border
-              </Chip>
-              <Chip pressed={options.animate} onPressedChange={(pressed) => set('animate', pressed)}>
-                Animation
-              </Chip>
             </div>
           </FieldGroup>
         </Panel>
@@ -638,7 +634,7 @@ export function CardPlayground() {
               )}
               {loading && (
                 <div role='status' className='absolute inset-0 flex items-center justify-center'>
-                  <span className='shimmer font-mono text-xs text-muted-foreground'>Fetching @{login}…</span>
+                  <span className='shimmer text-xs text-muted-foreground'>Fetching @{login}…</span>
                 </div>
               )}
             </div>
@@ -677,8 +673,8 @@ function Panel({
   return (
     <section className='flex flex-col gap-4 bg-background p-6'>
       <header className='flex min-h-6 items-center justify-between gap-4'>
-        <h2 className='flex items-center gap-3 font-mono text-xs tracking-wide'>
-          <span className='text-muted-foreground'>{index}</span>
+        <h2 className='flex items-center gap-2 text-sm font-semibold tracking-wide'>
+          <span className='text-xs font-normal text-muted-foreground'>{index}</span>
           {title}
         </h2>
         {aside}
@@ -832,6 +828,12 @@ function FontPicker({ value, onChange }: { value: FontKey; onChange: (font: Font
   )
 }
 
+/**
+ * How long the color picker must stay still before the card follows it. The native picker gives no
+ * pointer events, so a pause in its `input` events is the only sign that a drag has ended.
+ */
+const COLOR_PREVIEW_DELAY = 250
+
 /** Native color input: shadcn has no color picker. */
 function ColorField({
   label,
@@ -844,21 +846,51 @@ function ColorField({
   fallback?: string
   onChange: (value: string) => void
 }) {
-  // The color under the picker while it is open; the card only updates when the picker commits
-  // (the native `change` event), not on every `input` while dragging across it.
+  // The color under the picker while it is open. The card follows it once the picker settles,
+  // so dragging across the picker does not re-render the card on every `input` event.
   const [draft, setDraft] = useState<string | null>(null)
   const shown = draft ?? value
   const input = useRef<HTMLInputElement>(null)
+  const latest = useRef({ value, onChange })
+  useEffect(() => {
+    latest.current = { value, onChange }
+  })
+  const debounce = useRef<{ timer?: ReturnType<typeof setTimeout>; pending: string | null }>({ pending: null })
+
+  function flush() {
+    const t = debounce.current
+    t.timer = undefined
+    const next = t.pending
+    t.pending = null
+    if (next !== null && next !== latest.current.value) latest.current.onChange(next)
+  }
+
+  function preview(next: string) {
+    setDraft(next)
+    const t = debounce.current
+    t.pending = next
+    clearTimeout(t.timer)
+    t.timer = setTimeout(flush, COLOR_PREVIEW_DELAY)
+  }
+
   useEffect(() => {
     const el = input.current
+    const t = debounce.current
     if (!el) return
+    // The native `change` event fires when the picker commits: apply the final color right away.
     const commit = () => {
+      clearTimeout(t.timer)
+      t.timer = undefined
+      t.pending = null
       setDraft(null)
-      if (el.value !== value) onChange(el.value)
+      if (el.value !== latest.current.value) latest.current.onChange(el.value)
     }
     el.addEventListener('change', commit)
-    return () => el.removeEventListener('change', commit)
-  }, [value, onChange])
+    return () => {
+      el.removeEventListener('change', commit)
+      clearTimeout(t.timer)
+    }
+  }, [])
   return (
     <div className='flex flex-col gap-2 bg-background p-3'>
       <div className='flex h-4 items-center justify-between'>
@@ -882,7 +914,7 @@ function ColorField({
           ref={input}
           type='color'
           value={shown || fallback}
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => preview(e.target.value)}
           className='sr-only'
         />
       </label>
@@ -908,9 +940,7 @@ function Snippet({ label, value }: { label: string; value: string }) {
           {copied ? 'Copied' : 'Copy'}
         </TextButton>
       </div>
-      <code className='block border bg-muted/40 px-3 py-2.5 font-mono text-xs break-all text-muted-foreground'>
-        {value}
-      </code>
+      <code className='block border bg-muted/40 px-3 py-2.5 text-xs break-all text-muted-foreground'>{value}</code>
     </div>
   )
 }

@@ -47,6 +47,8 @@ export const cardSchema = z.object({
     .max(NOTE_MAX, { error: `note must be at most ${NOTE_MAX} characters` })
     .optional()
     .transform((v) => v || undefined),
+  /** Shows the stat grid; off hides it but keeps the `stats` picked. */
+  statGrid: flag(true),
   avatar: flag(true),
   graph: flag(true),
   rhythm: flag(true),
