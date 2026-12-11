@@ -76,6 +76,7 @@ type Options = {
   rhythm: boolean
   languages: boolean
   pet: boolean
+  footer: boolean
   theme: CardTheme
   font: FontKey
   icons: boolean
@@ -102,6 +103,7 @@ const DEFAULTS: Options = {
   rhythm: true,
   languages: true,
   pet: true,
+  footer: true,
   theme: 'dark',
   font: DEFAULT_FONT,
   icons: true,
@@ -125,6 +127,7 @@ const SECTIONS = [
   { key: 'graph', label: 'Contribution Graph', panel: 'sections' },
   { key: 'rhythm', label: 'Weekly Rhythm', panel: 'sections' },
   { key: 'languages', label: 'Top Languages', panel: 'sections' },
+  { key: 'footer', label: 'Footer', panel: 'sections' },
   { key: 'pet', label: 'Pixel Pet', panel: 'appearance' },
 ] as const
 
@@ -252,6 +255,7 @@ function toCardOptions(o: Options): CardOptions {
     rhythm: o.rhythm,
     languages: o.languages,
     pet: o.pet,
+    footer: o.footer,
     theme: o.theme,
     font: o.font,
     accent: color(o.accent),
@@ -493,7 +497,13 @@ export function CardPlayground() {
           <FieldGroup className='gap-5'>
             <div className='flex flex-wrap gap-2'>
               {SECTIONS.filter((s) => s.panel === 'appearance').map(({ key, label }) => (
-                <Chip key={key} pressed={options[key]} onPressedChange={(pressed) => set(key, pressed)}>
+                <Chip
+                  key={key}
+                  pressed={options[key]}
+                  // The pet walks along the footer, so it goes with it.
+                  disabled={key === 'pet' && !options.footer}
+                  onPressedChange={(pressed) => set(key, pressed)}
+                >
                   {label}
                 </Chip>
               ))}

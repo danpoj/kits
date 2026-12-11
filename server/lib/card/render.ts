@@ -513,11 +513,11 @@ export function renderCard(profile: Profile, o: CardOptions, fontFaces = '') {
   if (o.rhythm && profile.calendar.length) sections.push(rhythm(profile, o, width, animate))
   if (o.languages && profile.languages.length) sections.push(languages(profile, o, width, animate))
   let css = ''
-  if (o.pet && profile.calendar.length) {
+  if (o.footer && o.pet && profile.calendar.length) {
     const pet = petFooter(profile, width, animate)
     sections.push(pet.section)
     css = pet.css
-  } else sections.push(footer(width))
+  } else if (o.footer) sections.push(footer(width))
 
   const { svg, height } = stack(sections, width)
   const summary = stats.map((key) => `${STATS[key].label}: ${formatStat(key, profile, o.format)}`)
