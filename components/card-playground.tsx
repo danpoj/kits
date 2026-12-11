@@ -93,7 +93,7 @@ type Options = {
 }
 
 const DEFAULTS: Options = {
-  user: 'torvalds',
+  user: 'poteto',
   stats: DEFAULT_STATS,
   note: '',
   statGrid: true,
@@ -187,7 +187,7 @@ function buildQuery(o: Options) {
   return q.toString().replaceAll('%2C', ',')
 }
 
-const userOf = (o: Options) => o.user.trim() || 'torvalds'
+const userOf = (o: Options) => o.user.trim() || 'poteto'
 
 function buildPath(o: Options) {
   const query = buildQuery(o)
@@ -415,7 +415,7 @@ export function CardPlayground() {
                 onChange={(e) => setUser(e.target.value)}
                 spellCheck={false}
                 autoCapitalize='off'
-                placeholder='torvalds'
+                placeholder='poteto'
                 className='pl-0!'
               />
               <InputGroupAddon align='inline-end'>
