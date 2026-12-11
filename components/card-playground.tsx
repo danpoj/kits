@@ -624,7 +624,7 @@ export function CardPlayground() {
             }
           >
             <div
-              className='relative flex min-h-64 items-center justify-center overflow-auto border p-6'
+              className='relative flex min-h-64 items-center justify-center overflow-auto border p-2 sm:p-6'
               aria-busy={loading}
               style={{
                 backgroundImage:
@@ -681,7 +681,7 @@ function Panel({
   children: React.ReactNode
 }) {
   return (
-    <section className='flex flex-col gap-4 bg-background p-6'>
+    <section className='flex flex-col gap-4 bg-background p-3 sm:p-6'>
       <header className='flex min-h-6 items-center justify-between gap-4'>
         <h2 className='flex items-center gap-2 text-sm font-semibold tracking-wide'>
           <span className='text-xs font-normal text-muted-foreground'>{index}</span>

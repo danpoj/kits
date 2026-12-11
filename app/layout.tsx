@@ -37,7 +37,7 @@ export default function RootLayout({
     >
       <body>
         <ThemeProvider>
-          <header className='px-5'>
+          <header className='px-2 sm:px-5'>
             <SiteNav />
           </header>
           {children}
