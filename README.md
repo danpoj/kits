@@ -1,8 +1,8 @@
 **[KITS](https://kits.danpoj.site)** - A GitHub profile card you can drop into any README, with a playground to design it.
 
-[![BM-K](https://kits.danpoj.site/api/card/github/BM-K)](https://kits.danpoj.site/?user=BM-K)
+[![BM-K](https://kits.danpoj.site/api/card/github/BM-K?graph=false&pet=false&hideBorder=true)](https://kits.danpoj.site/?user=BM-K&graph=false&pet=false&hideBorder=true)
 
-[![poteto](https://kits.danpoj.site/api/card/github/poteto?stats=contributions,stars,commits,issues,joined,reviews,forks,followers,following,repos,gists,discussions,answers,orgs,streak,longest&note=Grok+%40Bot+at+%40SpaceXSI&rhythm=false&theme=light&font=geist&layout=inline&width=560)](https://kits.danpoj.site/?user=poteto&stats=contributions,stars,commits,issues,joined,reviews,forks,followers,following,repos,gists,discussions,answers,orgs,streak,longest&note=Grok+%40Bot+at+%40SpaceXSI&rhythm=false&theme=light&font=geist&layout=inline&width=560)
+[![poteto](https://kits.danpoj.site/api/card/github/poteto?stats=contributions,stars,commits,issues,joined,reviews,forks,followers,following,repos,gists,discussions,answers,orgs,streak,longest&note=Grok+%40Bot+at+%40SpaceXSI&rhythm=false&theme=light&font=geist&layout=inline&width=560&hideBorder=true)](https://kits.danpoj.site/?user=poteto&stats=contributions,stars,commits,issues,joined,reviews,forks,followers,following,repos,gists,discussions,answers,orgs,streak,longest&note=Grok+%40Bot+at+%40SpaceXSI&rhythm=false&theme=light&font=geist&layout=inline&width=560&hideBorder=true)
 
 The card is an SVG rendered on demand from public GitHub data: name and avatar, a stat grid, the contribution graph, a weekly rhythm chart, top languages, and a pixel duck that lives in the footer and grows with the month's contributions.
 
