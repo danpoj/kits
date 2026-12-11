@@ -6,12 +6,9 @@ import { ImageResponse } from 'next/og'
 
 import { BACK, FRONT } from '@/components/logo'
 
-export const alt = 'KITS — a GitHub profile card you can drop into any README'
+export const alt = 'KITS'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
-
-const TAGLINE = 'A GitHub profile card for any README.'
-const URL_TEXT = 'kits.danpoj.site'
 
 /** Geist as TrueType (Google Fonts serves TTF to a client without a user agent), subset to the glyphs drawn here. */
 async function loadGeist(family: 'Geist' | 'Geist Mono', weight: number, text: string) {
@@ -25,11 +22,9 @@ async function loadGeist(family: 'Geist' | 'Geist Mono', weight: number, text: s
 }
 
 export default async function Image() {
-  const [grid, wordmark, tagline, mono] = await Promise.all([
+  const [grid, wordmark] = await Promise.all([
     readFile(join(process.cwd(), 'public/grid.svg')),
     loadGeist('Geist', 600, 'KITS'),
-    loadGeist('Geist', 400, TAGLINE),
-    loadGeist('Geist Mono', 400, URL_TEXT),
   ])
 
   return new ImageResponse(
@@ -39,7 +34,7 @@ export default async function Image() {
           width: '100%',
           height: '100%',
           display: 'flex',
-          flexDirection: 'column',
+          flexDirection: 'row',
           alignItems: 'center',
           justifyContent: 'center',
           backgroundColor: '#0a0a0a',
@@ -55,13 +50,13 @@ export default async function Image() {
             inset: 0,
             display: 'flex',
             backgroundImage:
-              'radial-gradient(ellipse 60% 70% at 50% 46%, rgba(10,10,10,0) 0%, rgba(10,10,10,0.75) 55%, #0a0a0a 100%)',
+              'radial-gradient(ellipse 60% 70% at 50% 50%, rgba(10,10,10,0) 0%, rgba(10,10,10,0.75) 55%, #0a0a0a 100%)',
           }}
         />
         <div
           style={{
             position: 'absolute',
-            top: 75,
+            top: 165,
             left: 450,
             width: 300,
             height: 300,
@@ -71,45 +66,21 @@ export default async function Image() {
           }}
         />
 
-        <svg width='104' height='104' viewBox='0 0 200 200' fill='none'>
+        <svg width='132' height='132' viewBox='0 0 200 200' fill='none'>
           <path d={BACK} fill='#e5e5e5' />
           <path d={FRONT} fill='#ffffff' />
         </svg>
         <div
           style={{
-            marginTop: 28,
+            marginLeft: 36,
             fontFamily: 'Geist',
             fontWeight: 600,
-            fontSize: 72,
+            fontSize: 128,
             letterSpacing: '-0.04em',
             color: '#fafafa',
           }}
         >
           KITS
-        </div>
-        <div
-          style={{
-            marginTop: 12,
-            fontFamily: 'Geist',
-            fontWeight: 400,
-            fontSize: 30,
-            letterSpacing: '-0.01em',
-            color: 'rgba(250,250,250,0.5)',
-          }}
-        >
-          {TAGLINE}
-        </div>
-        <div
-          style={{
-            position: 'absolute',
-            bottom: 48,
-            fontFamily: 'Geist Mono',
-            fontSize: 20,
-            letterSpacing: '0.02em',
-            color: 'rgba(250,250,250,0.32)',
-          }}
-        >
-          {URL_TEXT}
         </div>
       </div>
     ),
@@ -117,8 +88,6 @@ export default async function Image() {
       ...size,
       fonts: [
         { name: 'Geist', data: wordmark, weight: 600, style: 'normal' },
-        { name: 'Geist', data: tagline, weight: 400, style: 'normal' },
-        { name: 'Geist Mono', data: mono, weight: 400, style: 'normal' },
       ],
     }
   )
