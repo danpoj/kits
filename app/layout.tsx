@@ -1,3 +1,4 @@
+import type { Metadata } from 'next'
 import { Geist, Geist_Mono } from 'next/font/google'
 
 import { SiteNav } from '@/components/site-nav'
@@ -11,6 +12,17 @@ const fontMono = Geist_Mono({
   subsets: ['latin'],
   variable: '--font-mono',
 })
+
+const description = 'A GitHub profile card you can drop into any README, with a playground to design it.'
+
+// app/opengraph-image.tsx supplies og:image; Twitter falls back to it.
+export const metadata: Metadata = {
+  metadataBase: new URL('https://kits.danpoj.site'),
+  title: 'KITS',
+  description,
+  openGraph: { title: 'KITS', description, url: '/', siteName: 'KITS', type: 'website' },
+  twitter: { card: 'summary_large_image', title: 'KITS', description },
+}
 
 export default function RootLayout({
   children,

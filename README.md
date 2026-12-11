@@ -65,3 +65,7 @@ The duck starts each month as an egg and levels up with that month's contributio
 ### @_@
 
 Profiles are cached for a day and served stale for up to a week while they refresh. Errors are cached for five minutes.
+
+## License
+
+[MIT](LICENSE)
