@@ -1,7 +1,6 @@
 'use client'
 
 import { IconBrandGithub, IconMoon, IconSun } from '@tabler/icons-react'
-import Link from 'next/link'
 import { useTheme } from 'next-themes'
 
 import { Logo } from '@/components/logo'
@@ -19,9 +18,7 @@ export function SiteNav() {
         <span aria-hidden className='text-lg font-light text-muted-foreground/60'>
           /
         </span>
-        <Link href='/' className='text-[15px] font-semibold tracking-tight'>
-          KITS
-        </Link>
+        <span className='text-[15px] font-semibold tracking-tight'>KITS</span>
       </div>
       <div className='flex items-center gap-1'>
         <Button
