@@ -13,7 +13,7 @@ const fontMono = Geist_Mono({
   variable: '--font-mono',
 })
 
-const description = 'A GitHub profile card you can drop into any README, with a playground to design it.'
+const description = 'A GitHub profile card.'
 
 // app/opengraph-image.tsx supplies og:image; Twitter falls back to it.
 export const metadata: Metadata = {
